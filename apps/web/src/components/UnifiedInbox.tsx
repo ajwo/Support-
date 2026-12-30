@@ -591,6 +591,10 @@ export function UnifiedInbox({
       setComposeError("Please fill in website, recipient email, subject, and message.");
       return;
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(composeTo.trim())) {
+      setComposeError("Please enter a valid recipient email address.");
+      return;
+    }
     setComposing(true);
     setComposeError(null);
     try {
@@ -3280,7 +3284,7 @@ export function UnifiedInbox({
               </button>
             </div>
 
-            <form onSubmit={handleComposeEmail} className="space-y-3">
+            <form onSubmit={handleComposeEmail} autoComplete="off" className="space-y-3">
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
                   From Website
@@ -3304,9 +3308,14 @@ export function UnifiedInbox({
                     To Email
                   </label>
                   <input
-                    type="email"
+                    type="text"
+                    inputMode="email"
+                    name="recipient_search"
                     required
-                    autoComplete="off"
+                    autoComplete="new-password"
+                    data-lpignore="true"
+                    data-1p-ignore="true"
+                    data-form-type="other"
                     value={composeTo}
                     onFocus={() => {
                       if (composeSuggestions.length > 0) {
@@ -3361,6 +3370,10 @@ export function UnifiedInbox({
                   </label>
                   <input
                     type="text"
+                    name="recipient_name_search"
+                    autoComplete="new-password"
+                    data-lpignore="true"
+                    data-1p-ignore="true"
                     value={composeName}
                     onChange={(e) => setComposeName(e.target.value)}
                     placeholder="Jane Doe"
