@@ -45,6 +45,7 @@ export const handoffReasonEnum = pgEnum("ai_handoff_reason", [
 
 // Types for JSONB columns
 export interface WidgetTheme {
+  enabled?: boolean;
   primaryColor: string;
   accentColor: string;
   headerColor?: string;

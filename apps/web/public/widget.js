@@ -141,6 +141,10 @@
 
   function render() {
     var theme = state.config.widgetTheme || {};
+    if (theme.enabled === false) {
+      shadow.innerHTML = "";
+      return;
+    }
     var color = theme.primaryColor || "#2563eb";
     var headerColor = theme.headerColor || color;
     var customerMsgColor = theme.customerMessageColor || color;
@@ -536,7 +540,10 @@
         state.config = data.website;
       }
       render();
-      if (state.conversationId) {
+      if (
+        state.conversationId &&
+        (!state.config.widgetTheme || state.config.widgetTheme.enabled !== false)
+      ) {
         connectWs(state.conversationId);
       }
     })

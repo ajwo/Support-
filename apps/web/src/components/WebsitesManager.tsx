@@ -26,6 +26,7 @@ import {
 import { AppPageHeader } from "@/components/AppPageHeader";
 
 export interface WidgetThemeConfig {
+  enabled?: boolean;
   primaryColor: string;
   accentColor: string;
   headerColor?: string;
@@ -487,6 +488,7 @@ export function WebsitesManager({
     setDraftSupportEmail(site.supportEmail);
     setDraftTheme({
       ...site.widgetTheme,
+      enabled: site.widgetTheme.enabled !== false,
       headerColor: site.widgetTheme.headerColor || site.widgetTheme.primaryColor || "#2563eb",
       customerMessageColor:
         site.widgetTheme.customerMessageColor || site.widgetTheme.primaryColor || "#2563eb",
@@ -951,6 +953,11 @@ export function WebsitesManager({
                               >
                                 {w.labelName || w.name}
                               </span>
+                              {w.widgetTheme?.enabled === false && (
+                                <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                                  Widget Off
+                                </span>
+                              )}
                             </div>
                             <p className="text-xs text-slate-500 dark:text-slate-400">
                               {w.domain} &middot; {w.supportEmail}
@@ -1065,6 +1072,28 @@ export function WebsitesManager({
                                 className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                               />
                             </div>
+                          </div>
+
+                          <div className="flex items-center justify-between rounded-md border border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900">
+                            <div>
+                              <p className="text-xs font-medium text-slate-800 dark:text-slate-200">
+                                Show Chat Widget on Website
+                              </p>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                Turn off to hide the chat launcher and widget on this site without removing the embed code.
+                              </p>
+                            </div>
+                            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                              <input
+                                type="checkbox"
+                                checked={draftTheme.enabled !== false}
+                                onChange={(e) =>
+                                  setDraftTheme({ ...draftTheme, enabled: e.target.checked })
+                                }
+                                className="h-4 w-4 rounded border-slate-300 accent-blue-600"
+                              />
+                              <span>{draftTheme.enabled !== false ? "On" : "Off"}</span>
+                            </label>
                           </div>
 
                           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
