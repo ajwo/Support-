@@ -4,6 +4,11 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Emfin Support Desk — Unified Live Chat & Ticketing",
   description: "Multi-website customer support inbox with AI first-responder and email ticketing.",
+  icons: {
+    icon: [{ url: "/logo.webp", type: "image/webp" }],
+    shortcut: "/logo.webp",
+    apple: "/logo.webp",
+  },
 };
 
 const themeInitScript = `

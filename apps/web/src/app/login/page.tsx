@@ -40,9 +40,11 @@ export default function LoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4 dark:bg-slate-950">
       <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 font-semibold text-white">
-            E
-          </div>
+          <img
+            src="/logo.webp"
+            alt="Emfin Support Desk"
+            className="h-9 w-9 rounded-lg object-contain"
+          />
           <div>
             <h1 className="text-base font-semibold text-slate-900 dark:text-slate-100">
               Emfin Support Desk
