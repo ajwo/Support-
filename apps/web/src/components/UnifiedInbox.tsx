@@ -161,8 +161,12 @@ export function UnifiedInbox({
   const [search, setSearch] = useState("");
   const [replyText, setReplyText] = useState("");
   const [replyHtml, setReplyHtml] = useState("");
-  const [replyAttachments, setReplyAttachments] = useState<InboxAttachment[]>([]);
-  const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const [attachmentsByConv, setAttachmentsByConv] = useState<
+    Record<string, InboxAttachment[]>
+  >({});
+  const [attachmentErrorByConv, setAttachmentErrorByConv] = useState<
+    Record<string, string | null>
+  >({});
   const replyEditorRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [composerExpanded, setComposerExpanded] = useState(false);
@@ -219,35 +223,46 @@ export function UnifiedInbox({
   }, [agentTypingByConv]);
 
   function handleFileSelect(files: FileList | null) {
-    if (!files || files.length === 0) return;
-    setAttachmentError(null);
+    const targetConvId = active?.id;
+    if (!targetConvId || !files || files.length === 0) return;
+    setAttachmentErrorByConv((prev) => ({ ...prev, [targetConvId]: null }));
     const maxBytes = 5 * 1024 * 1024;
-    const remainingSlots = 5 - replyAttachments.length;
+    const existingCount = (attachmentsByConv[targetConvId] ?? []).length;
+    const remainingSlots = 5 - existingCount;
     if (remainingSlots <= 0) {
-      setAttachmentError("Maximum 5 attachments per reply.");
+      setAttachmentErrorByConv((prev) => ({
+        ...prev,
+        [targetConvId]: "Maximum 5 attachments per reply.",
+      }));
       return;
     }
 
     const picked = Array.from(files).slice(0, remainingSlots);
     for (const file of picked) {
       if (file.size > maxBytes) {
-        setAttachmentError(`"${file.name}" exceeds the 5 MB limit.`);
+        setAttachmentErrorByConv((prev) => ({
+          ...prev,
+          [targetConvId]: `"${file.name}" exceeds the 5 MB limit.`,
+        }));
         continue;
       }
       const reader = new FileReader();
       reader.onload = () => {
         const result = typeof reader.result === "string" ? reader.result : "";
         if (!result) return;
-        setReplyAttachments((prev) => [
+        setAttachmentsByConv((prev) => ({
           ...prev,
-          {
-            id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            filename: file.name,
-            contentType: file.type || "application/octet-stream",
-            size: file.size,
-            url: result,
-          },
-        ]);
+          [targetConvId]: [
+            ...(prev[targetConvId] ?? []),
+            {
+              id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              filename: file.name,
+              contentType: file.type || "application/octet-stream",
+              size: file.size,
+              url: result,
+            },
+          ],
+        }));
       };
       reader.readAsDataURL(file);
     }
@@ -626,6 +641,9 @@ export function UnifiedInbox({
     [conversations, selectedId, filtered]
   );
 
+  const replyAttachments = active ? attachmentsByConv[active.id] ?? [] : [];
+  const attachmentError = active ? attachmentErrorByConv[active.id] ?? null : null;
+
   function markConversationViewed(convId: string, lastMessageAt: string) {
     setLastViewedAtByConv((prev) => {
       const existing = prev[convId];
@@ -702,8 +720,18 @@ export function UnifiedInbox({
     );
     setReplyText("");
     setReplyHtml("");
-    setReplyAttachments([]);
-    setAttachmentError(null);
+    setAttachmentsByConv((prev) => {
+      if (!prev[active.id]) return prev;
+      const next = { ...prev };
+      delete next[active.id];
+      return next;
+    });
+    setAttachmentErrorByConv((prev) => {
+      if (!prev[active.id]) return prev;
+      const next = { ...prev };
+      delete next[active.id];
+      return next;
+    });
     if (replyEditorRef.current) {
       replyEditorRef.current.innerHTML = "";
     }
@@ -1752,9 +1780,12 @@ export function UnifiedInbox({
                             <button
                               type="button"
                               onClick={() =>
-                                setReplyAttachments((prev) =>
-                                  prev.filter((item) => item.id !== att.id)
-                                )
+                                setAttachmentsByConv((prev) => ({
+                                  ...prev,
+                                  [active.id]: (prev[active.id] ?? []).filter(
+                                    (item) => item.id !== att.id
+                                  ),
+                                }))
                               }
                               className="rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-100"
                               aria-label={`Remove ${att.filename}`}
