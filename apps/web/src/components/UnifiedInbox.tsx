@@ -2762,7 +2762,12 @@ export function UnifiedInbox({
                             setSlashMenuOpen(false);
                             return;
                           }
-                          if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                          if (
+                            active.channel === "web_chat" &&
+                            e.key === "Enter" &&
+                            !e.shiftKey &&
+                            !e.nativeEvent.isComposing
+                          ) {
                             e.preventDefault();
                             e.currentTarget.closest("form")?.requestSubmit();
                           }
