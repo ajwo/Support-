@@ -1249,7 +1249,7 @@ export function UnifiedInbox({
                         </div>
                         {msg.bodyHtml ? (
                           <div
-                            className="leading-relaxed break-words [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-1 last:[&_p]:mb-0 [&_ul]:list-disc [&_ul]:pl-5"
+                            className="leading-relaxed break-words [&_*]:!bg-transparent [&_*]:!text-inherit [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-1 last:[&_p]:mb-0 [&_ul]:list-disc [&_ul]:pl-5"
                             dangerouslySetInnerHTML={{
                               __html: sanitizeRichHtml(msg.bodyHtml),
                             }}
@@ -1394,7 +1394,7 @@ export function UnifiedInbox({
                           e.currentTarget.closest("form")?.requestSubmit();
                         }
                       }}
-                      className={`min-h-[64px] max-h-48 w-full overflow-y-auto rounded-lg border p-2.5 text-sm outline-none dark:text-slate-100 [&_a]:text-blue-600 [&_a]:underline dark:[&_a]:text-blue-400 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5 ${
+                      className={`min-h-[64px] max-h-48 w-full overflow-y-auto rounded-lg border p-2.5 text-sm outline-none dark:text-slate-100 [&_*]:!bg-transparent [&_*]:!text-inherit [&_a]:!text-blue-600 [&_a]:underline dark:[&_a]:!text-blue-400 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5 ${
                         isInternalNote
                           ? "border-amber-300 bg-amber-50/50 focus:border-amber-400 dark:border-amber-800 dark:bg-amber-950/30"
                           : "border-slate-200 bg-white focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
