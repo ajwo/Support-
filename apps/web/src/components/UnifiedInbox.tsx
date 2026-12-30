@@ -190,7 +190,7 @@ export function UnifiedInbox({
   const [selectedId, setSelectedId] = useState<string | null>(
     initialConversations[0]?.id ?? null
   );
-  const [statusFilter, setStatusFilter] = useState<"all" | "open" | "pending" | "closed">("open");
+  const [statusFilter, setStatusFilter] = useState<"all" | "open" | "pending" | "closed" | "spam">("open");
   const [channelFilter, setChannelFilter] = useState<"all" | "email" | "web_chat">("all");
   const [selectedWebsiteIds, setSelectedWebsiteIds] = useState<string[]>([]);
   const [websiteMenuOpen, setWebsiteMenuOpen] = useState(false);
@@ -310,6 +310,7 @@ export function UnifiedInbox({
   const [bulkConfirmModal, setBulkConfirmModal] = useState<{
     action: "spam" | "delete";
     count: number;
+    ids?: string[];
   } | null>(null);
   const [bulkProcessing, setBulkProcessing] = useState(false);
 
@@ -320,9 +321,10 @@ export function UnifiedInbox({
   }
 
   async function handleBulkActionConfirm() {
-    if (!bulkConfirmModal || selectedConvIds.length === 0 || bulkProcessing) return;
-    const { action } = bulkConfirmModal;
-    const idsToProcess = [...selectedConvIds];
+    if (!bulkConfirmModal || bulkProcessing) return;
+    const { action, ids } = bulkConfirmModal;
+    const idsToProcess = ids ?? [...selectedConvIds];
+    if (idsToProcess.length === 0) return;
     setBulkProcessing(true);
 
     try {
@@ -374,7 +376,7 @@ export function UnifiedInbox({
         );
       }
 
-      setSelectedConvIds([]);
+      setSelectedConvIds((prev) => prev.filter((id) => !idsToProcess.includes(id)));
       setBulkConfirmModal(null);
     } catch (err) {
       console.error("Bulk action failed:", err);
@@ -1005,10 +1007,16 @@ export function UnifiedInbox({
       ) {
         return false;
       }
-      if (statusFilter === "open" && c.status !== "open") return false;
-      if (statusFilter === "pending" && c.status !== "pending") return false;
-      if (statusFilter === "closed" && c.status !== "closed" && c.status !== "resolved") {
-        return false;
+      const isSpam = Boolean(c.contact.isBlocked);
+      if (statusFilter === "spam") {
+        if (!isSpam) return false;
+      } else {
+        if (isSpam) return false;
+        if (statusFilter === "open" && c.status !== "open") return false;
+        if (statusFilter === "pending" && c.status !== "pending") return false;
+        if (statusFilter === "closed" && c.status !== "closed" && c.status !== "resolved") {
+          return false;
+        }
       }
       if (channelFilter !== "all" && c.channel !== channelFilter) return false;
       if (search.trim()) {
@@ -1021,10 +1029,14 @@ export function UnifiedInbox({
   }, [conversations, selectedWebsiteIds, statusFilter, channelFilter, search]);
 
   const statusCounts = useMemo(() => {
-    const counts = { all: 0, open: 0, pending: 0, closed: 0 };
+    const counts = { all: 0, open: 0, pending: 0, closed: 0, spam: 0 };
     for (const c of conversations) {
       if (selectedWebsiteIds.length > 0 && !selectedWebsiteIds.includes(c.website.id)) continue;
       if (channelFilter !== "all" && c.channel !== channelFilter) continue;
+      if (c.contact.isBlocked) {
+        counts.spam += 1;
+        continue;
+      }
       counts.all += 1;
       if (c.status === "open") counts.open += 1;
       else if (c.status === "pending") counts.pending += 1;
@@ -1037,9 +1049,15 @@ export function UnifiedInbox({
     const counts = { all: 0, email: 0, web_chat: 0 };
     for (const c of conversations) {
       if (selectedWebsiteIds.length > 0 && !selectedWebsiteIds.includes(c.website.id)) continue;
-      if (statusFilter === "open" && c.status !== "open") continue;
-      if (statusFilter === "pending" && c.status !== "pending") continue;
-      if (statusFilter === "closed" && c.status !== "closed" && c.status !== "resolved") continue;
+      const isSpam = Boolean(c.contact.isBlocked);
+      if (statusFilter === "spam") {
+        if (!isSpam) continue;
+      } else {
+        if (isSpam) continue;
+        if (statusFilter === "open" && c.status !== "open") continue;
+        if (statusFilter === "pending" && c.status !== "pending") continue;
+        if (statusFilter === "closed" && c.status !== "closed" && c.status !== "resolved") continue;
+      }
       counts.all += 1;
       if (c.channel === "email") counts.email += 1;
       else if (c.channel === "web_chat") counts.web_chat += 1;
@@ -1050,9 +1068,15 @@ export function UnifiedInbox({
   const websiteCounts = useMemo(() => {
     const map: Record<string, number> = {};
     for (const c of conversations) {
-      if (statusFilter === "open" && c.status !== "open") continue;
-      if (statusFilter === "pending" && c.status !== "pending") continue;
-      if (statusFilter === "closed" && c.status !== "closed" && c.status !== "resolved") continue;
+      const isSpam = Boolean(c.contact.isBlocked);
+      if (statusFilter === "spam") {
+        if (!isSpam) continue;
+      } else {
+        if (isSpam) continue;
+        if (statusFilter === "open" && c.status !== "open") continue;
+        if (statusFilter === "pending" && c.status !== "pending") continue;
+        if (statusFilter === "closed" && c.status !== "closed" && c.status !== "resolved") continue;
+      }
       if (channelFilter !== "all" && c.channel !== channelFilter) continue;
       map[c.website.id] = (map[c.website.id] ?? 0) + 1;
     }
@@ -1729,7 +1753,7 @@ export function UnifiedInbox({
             mobileView === "list" ? "flex w-full" : "hidden"
           } shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 md:flex md:w-[var(--left-pane-width)]`}
         >
-          {/* Top-level Status Filters: All, Open, Pending, Closed */}
+          {/* Top-level Status Filters: All, Open, Pending, Closed, Spam */}
           <div className="flex gap-1 border-b border-slate-200 p-2 text-xs dark:border-slate-800">
             {(
               [
@@ -1737,6 +1761,7 @@ export function UnifiedInbox({
                 { id: "open", label: "Open", icon: MessageSquare, count: statusCounts.open },
                 { id: "pending", label: "Pending", icon: Clock, count: statusCounts.pending },
                 { id: "closed", label: "Closed", icon: CheckCircle2, count: statusCounts.closed },
+                { id: "spam", label: "Spam", icon: Ban, count: statusCounts.spam },
               ] as const
             ).map((tab) => {
               const Icon = tab.icon;
@@ -1748,7 +1773,9 @@ export function UnifiedInbox({
                   aria-label={`${tab.label} (${tab.count})`}
                   className={`flex flex-1 items-center justify-center gap-1 rounded-md px-1.5 py-1.5 font-medium transition ${
                     statusFilter === tab.id
-                      ? "bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300"
+                      ? tab.id === "spam"
+                        ? "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
+                        : "bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300"
                       : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
                   }`}
                 >
@@ -1757,7 +1784,7 @@ export function UnifiedInbox({
                     className={
                       tab.id === "all"
                         ? undefined
-                        : leftWidth < 360
+                        : leftWidth < 430
                         ? "hidden sm:inline md:hidden"
                         : "hidden sm:inline"
                     }
@@ -1767,7 +1794,9 @@ export function UnifiedInbox({
                   <span
                     className={`rounded-full px-1.5 py-0.2 text-[10px] font-semibold ${
                       statusFilter === tab.id
-                        ? "bg-blue-100 text-blue-700 dark:bg-blue-900/70 dark:text-blue-200"
+                        ? tab.id === "spam"
+                          ? "bg-amber-100 text-amber-700 dark:bg-amber-900/70 dark:text-amber-200"
+                          : "bg-blue-100 text-blue-700 dark:bg-blue-900/70 dark:text-blue-200"
                         : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
                     }`}
                   >
@@ -2077,26 +2106,23 @@ export function UnifiedInbox({
                           <CheckCircle2 className="h-3.5 w-3.5" />
                         </button>
                       )}
-                      <button
-                        type="button"
-                        title="Mark as spam"
-                        onClick={async (e) => {
-                          e.stopPropagation();
-                          setConversations((prev) =>
-                            prev.filter((c) => c.id !== conv.id)
-                          );
-                          if (!usingDemoData) {
-                            await fetch("/api/conversations/bulk", {
-                              method: "POST",
-                              headers: { "Content-Type": "application/json" },
-                              body: JSON.stringify({ ids: [conv.id], action: "spam" }),
-                            }).catch(() => {});
-                          }
-                        }}
-                        className="rounded p-1 text-slate-500 hover:bg-amber-50 hover:text-amber-600 dark:text-slate-400 dark:hover:bg-amber-950/50 dark:hover:text-amber-400"
-                      >
-                        <Ban className="h-3.5 w-3.5" />
-                      </button>
+                      {!conv.contact.isBlocked && (
+                        <button
+                          type="button"
+                          title="Mark as spam"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setBulkConfirmModal({
+                              action: "spam",
+                              count: 1,
+                              ids: [conv.id],
+                            });
+                          }}
+                          className="rounded p-1 text-slate-500 hover:bg-amber-50 hover:text-amber-600 dark:text-slate-400 dark:hover:bg-amber-950/50 dark:hover:text-amber-400"
+                        >
+                          <Ban className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                     </div>
 
                     <div className="flex items-center justify-between gap-2">
