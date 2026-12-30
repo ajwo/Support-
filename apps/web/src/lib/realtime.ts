@@ -66,17 +66,24 @@ class RealtimeHub {
     this.agents.add(ws);
   }
 
-  removeSocket(ws: WebSocket) {
+  removeSocket(ws: WebSocket): string[] {
     this.agents.delete(ws);
+    const vacatedConvIds: string[] = [];
     for (const [convId, clients] of this.conversationRooms.entries()) {
-      clients.delete(ws);
-      if (clients.size === 0) {
-        this.conversationRooms.delete(convId);
+      if (clients.delete(ws)) {
+        if (clients.size === 0) {
+          this.conversationRooms.delete(convId);
+          vacatedConvIds.push(convId);
+        } else if (!this.hasActiveVisitor(convId)) {
+          vacatedConvIds.push(convId);
+        }
       }
     }
+    return vacatedConvIds;
   }
 
   joinConversation(conversationId: string, ws: WebSocket) {
+    this.cancelAutoClose(conversationId);
     let room = this.conversationRooms.get(conversationId);
     if (!room) {
       room = new Set<WebSocket>();
@@ -180,6 +187,29 @@ class RealtimeHub {
       awaitingDetails: false,
       ticketCreated: true,
     });
+  }
+
+  private autoCloseTimers = new Map<string, NodeJS.Timeout>();
+
+  scheduleAutoClose(
+    conversationId: string,
+    delayMs: number,
+    onTimeout: () => Promise<void> | void
+  ) {
+    this.cancelAutoClose(conversationId);
+    const timer = setTimeout(() => {
+      this.autoCloseTimers.delete(conversationId);
+      void onTimeout();
+    }, delayMs);
+    this.autoCloseTimers.set(conversationId, timer);
+  }
+
+  cancelAutoClose(conversationId: string) {
+    const existing = this.autoCloseTimers.get(conversationId);
+    if (existing) {
+      clearTimeout(existing);
+      this.autoCloseTimers.delete(conversationId);
+    }
   }
 
   hasActiveVisitor(conversationId: string): boolean {

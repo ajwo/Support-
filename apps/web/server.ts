@@ -216,6 +216,39 @@ async function createFollowupEmailTicketAndNotify(convId: string) {
   });
 }
 
+async function autoCloseVisitorChat(convId: string, force = false) {
+  try {
+    if (!force && realtimeHub.hasActiveVisitor(convId)) return;
+
+    const [conv] = await db
+      .select({
+        id: conversations.id,
+        channel: conversations.channel,
+        status: conversations.status,
+      })
+      .from(conversations)
+      .where(eq(conversations.id, convId))
+      .limit(1);
+
+    if (!conv || conv.channel !== "web_chat") return;
+    if (conv.status !== "open" && conv.status !== "pending") return;
+
+    const now = new Date();
+    await db
+      .update(conversations)
+      .set({ status: "closed", resolvedAt: now, updatedAt: now })
+      .where(eq(conversations.id, conv.id));
+
+    realtimeHub.broadcastToConversation(conv.id, {
+      type: "conversation:updated",
+      conversationId: conv.id,
+      status: "closed",
+    });
+  } catch (err) {
+    console.error("[ws] Failed to auto-close visitor chat:", err);
+  }
+}
+
 async function main() {
   if (process.env.DATABASE_URL) {
     bootstrapDatabase().catch((err) => {
@@ -281,6 +314,12 @@ async function main() {
           return;
         }
 
+        if (msg.type === "visitor:leave" && msg.conversationId) {
+          realtimeHub.cancelAutoClose(msg.conversationId);
+          await autoCloseVisitorChat(msg.conversationId, true);
+          return;
+        }
+
         if (
           msg.type === "conversation:viewing" &&
           msg.conversationId &&
@@ -340,6 +379,7 @@ async function main() {
             .where(eq(conversations.id, msg.conversationId));
 
           if (!conv) return;
+          realtimeHub.cancelAutoClose(conv.id);
 
           const [created] = await db
             .insert(messages)
@@ -506,7 +546,12 @@ async function main() {
     });
 
     ws.on("close", () => {
-      realtimeHub.removeSocket(ws);
+      const vacatedConvIds = realtimeHub.removeSocket(ws);
+      for (const convId of vacatedConvIds) {
+        realtimeHub.scheduleAutoClose(convId, 45_000, () =>
+          autoCloseVisitorChat(convId)
+        );
+      }
     });
   });
 

@@ -323,11 +323,17 @@
     var newChatBtn = shadow.getElementById("sd-new-chat");
     if (newChatBtn) {
       newChatBtn.onclick = function () {
+        var leavingId = state.conversationId;
+        state.conversationId = null;
         if (state.ws) {
+          if (leavingId && state.ws.readyState === 1) {
+            try {
+              state.ws.send(JSON.stringify({ type: "visitor:leave", conversationId: leavingId }));
+            } catch (e) {}
+          }
           try { state.ws.close(); } catch (e) {}
           state.ws = null;
         }
-        state.conversationId = null;
         state.messages = [];
         state.attachments = [];
         state.agentTyping = false;
@@ -440,9 +446,11 @@
 
     ws.onclose = function () {
       state.ws = null;
-      if (state.open && state.conversationId) {
+      if (state.conversationId) {
         setTimeout(function () {
-          connectWs(state.conversationId);
+          if (state.conversationId) {
+            connectWs(state.conversationId);
+          }
         }, 3000);
       }
     };
@@ -525,8 +533,14 @@
         state.config = data.website;
       }
       render();
+      if (state.conversationId) {
+        connectWs(state.conversationId);
+      }
     })
     .catch(function () {
       render();
+      if (state.conversationId) {
+        connectWs(state.conversationId);
+      }
     });
 })();
