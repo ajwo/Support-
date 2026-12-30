@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   Bold,
   Bot,
+  Check,
   CheckCircle2,
   ChevronDown,
   Clock,
@@ -21,6 +22,7 @@ import {
   Maximize2,
   MessageSquare,
   Minimize2,
+  Pencil,
   Plus,
   Search,
   Send,
@@ -151,6 +153,9 @@ export function UnifiedInbox({
   const [notesDraft, setNotesDraft] = useState("");
   const [savingNotes, setSavingNotes] = useState(false);
   const [notesSaved, setNotesSaved] = useState(false);
+  const [editingContactName, setEditingContactName] = useState(false);
+  const [contactNameDraft, setContactNameDraft] = useState("");
+  const [savingContactName, setSavingContactName] = useState(false);
   const [isInternalNote, setIsInternalNote] = useState(false);
   const [sending, setSending] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
@@ -379,6 +384,7 @@ export function UnifiedInbox({
           } else if (data.type === "contact:updated") {
             const d = data as unknown as {
               contactId: string;
+              name?: string | null;
               isStarred?: boolean;
               hasWarning?: boolean;
               countryCode?: string | null;
@@ -391,6 +397,7 @@ export function UnifiedInbox({
                       ...c,
                       contact: {
                         ...c.contact,
+                        name: d.name !== undefined ? d.name : c.contact.name,
                         isStarred: d.isStarred ?? c.contact.isStarred,
                         hasWarning: d.hasWarning ?? c.contact.hasWarning,
                         countryCode:
@@ -641,6 +648,33 @@ export function UnifiedInbox({
         console.error("Failed to update contact flag:", err);
       }
     }
+  }
+
+  async function handleSaveContactName() {
+    if (!active || savingContactName) return;
+    const contactId = active.contact.id;
+    const nextName = contactNameDraft.trim() || null;
+    setSavingContactName(true);
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.contact.id === contactId
+          ? { ...c, contact: { ...c.contact, name: nextName } }
+          : c
+      )
+    );
+    setEditingContactName(false);
+    if (!usingDemoData) {
+      try {
+        await fetch(`/api/contacts/${contactId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: nextName ?? "" }),
+        });
+      } catch (err) {
+        console.error("Failed to update contact name:", err);
+      }
+    }
+    setSavingContactName(false);
   }
 
   async function handleCountryChange(code: string) {
@@ -1479,11 +1513,60 @@ export function UnifiedInbox({
                     <User className="h-5 w-5" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                        {active.contact.name || active.contact.email || "Anonymous Visitor"}
-                      </p>
-                      <CountryFlag code={active.contact.countryCode} />
+                    {editingContactName ? (
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="text"
+                          autoFocus
+                          value={contactNameDraft}
+                          onChange={(e) => setContactNameDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              handleSaveContactName();
+                            } else if (e.key === "Escape") {
+                              setEditingContactName(false);
+                            }
+                          }}
+                          placeholder="Customer name"
+                          className="min-w-0 flex-1 rounded border border-blue-400 bg-white px-2 py-0.5 text-xs font-medium text-slate-900 outline-none dark:border-blue-500 dark:bg-slate-800 dark:text-slate-100"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleSaveContactName}
+                          disabled={savingContactName}
+                          title="Save name"
+                          className="rounded p-1 text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingContactName(false)}
+                          title="Cancel"
+                          className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1.5">
+                        <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                          {active.contact.name || active.contact.email || "Anonymous Visitor"}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setContactNameDraft(active.contact.name ?? "");
+                            setEditingContactName(true);
+                          }}
+                          title="Edit customer name"
+                          aria-label="Edit customer name"
+                          className="rounded p-0.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                        <CountryFlag code={active.contact.countryCode} />
                       <button
                         type="button"
                         onClick={() => toggleContactFlag("isStarred")}
@@ -1515,6 +1598,7 @@ export function UnifiedInbox({
                         />
                       </button>
                     </div>
+                    )}
                     <p className="truncate text-xs text-slate-500 dark:text-slate-400">
                       {active.contact.email || "No email captured"}
                     </p>

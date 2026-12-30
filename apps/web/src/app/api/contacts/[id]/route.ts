@@ -27,7 +27,7 @@ export async function PATCH(
     if (body.notes !== undefined) {
       updates.notes = body.notes ?? null;
     }
-    if (typeof body.name === "string" && body.name.trim()) updates.name = body.name.trim();
+    if (body.name !== undefined) updates.name = body.name?.trim() || null;
 
     if (Object.keys(updates).length === 0) {
       return NextResponse.json({ error: "No valid fields provided" }, { status: 400 });
@@ -46,6 +46,7 @@ export async function PATCH(
     realtimeHub.broadcastToAgents({
       type: "contact:updated",
       contactId: updated.id,
+      name: updated.name,
       isStarred: updated.isStarred,
       hasWarning: updated.hasWarning,
       countryCode: updated.countryCode,

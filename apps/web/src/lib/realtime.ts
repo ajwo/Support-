@@ -32,6 +32,7 @@ export type RealtimeEvent =
   | {
       type: "contact:updated";
       contactId: string;
+      name?: string | null;
       isStarred?: boolean;
       hasWarning?: boolean;
       countryCode?: string | null;
