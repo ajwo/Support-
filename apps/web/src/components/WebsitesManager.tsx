@@ -1128,7 +1128,7 @@ export function WebsitesManager({
                   type="text"
                   value={newUserChatName}
                   onChange={(e) => setNewUserChatName(e.target.value)}
-                  placeholder="Chat Name (optional)"
+                  placeholder="Display Name (chat widget)"
                   className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 />
                 <input
@@ -1206,7 +1206,7 @@ export function WebsitesManager({
                               type="text"
                               value={editUserChatName}
                               onChange={(e) => setEditUserChatName(e.target.value)}
-                              placeholder="Chat Display Name"
+                              placeholder="Display Name (chat widget)"
                               className="min-w-[130px] flex-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                             />
                             <select

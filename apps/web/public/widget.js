@@ -48,6 +48,7 @@
     },
     ws: null,
     agentTyping: false,
+    agentTypingName: "",
     attachments: [],
     attachError: "",
   };
@@ -177,7 +178,8 @@
     }
 
     if (state.agentTyping) {
-      msgsHtml += '<div class="typing">Support agent is typing...</div>';
+      var typingLabel = state.agentTypingName ? escapeHtml(state.agentTypingName) : "Support agent";
+      msgsHtml += '<div class="typing">' + typingLabel + " is typing...</div>";
     }
 
     var pendingAttsHtml = "";
@@ -405,10 +407,12 @@
           if (!exists) {
             state.messages.push(data.message);
             state.agentTyping = false;
+            state.agentTypingName = "";
             render();
           }
         } else if (data.type === "typing" && data.senderType === "agent") {
           state.agentTyping = Boolean(data.isTyping);
+          state.agentTypingName = data.isTyping ? data.agentName || "" : "";
           render();
         }
       } catch (err) {}
