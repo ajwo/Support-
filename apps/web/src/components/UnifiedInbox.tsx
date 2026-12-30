@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  ArrowLeft,
   Ban,
   Bold,
   Bot,
@@ -184,6 +185,8 @@ export function UnifiedInbox({
   const [leftWidth, setLeftWidth] = useState(320);
   const [rightWidth, setRightWidth] = useState(288);
   const [draggingPane, setDraggingPane] = useState<"left" | "right" | null>(null);
+  const [mobileView, setMobileView] = useState<"list" | "thread">("list");
+  const [mobileDetailsOpen, setMobileDetailsOpen] = useState(false);
   const [composeOpen, setComposeOpen] = useState(false);
   const [composeWebsiteId, setComposeWebsiteId] = useState(websites[0]?.id ?? "");
   const [composeTo, setComposeTo] = useState("");
@@ -981,33 +984,33 @@ export function UnifiedInbox({
   }
 
   return (
-    <div className="flex h-screen flex-col bg-slate-50 dark:bg-slate-950">
+    <div className="flex h-dvh flex-col bg-slate-50 dark:bg-slate-950">
       {/* Top Bar */}
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex items-center gap-3">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 sm:px-4 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
           <img
             src="/logo.webp"
             alt="Emfin Support Desk"
-            className="h-8 w-8 rounded-lg object-contain"
+            className="h-8 w-8 shrink-0 rounded-lg object-contain"
           />
-          <div>
-            <h1 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+          <div className="min-w-0">
+            <h1 className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
               Emfin Support Desk
             </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="hidden text-xs text-slate-500 dark:text-slate-400 sm:block">
               Unified Chat &amp; Email Inbox
             </p>
           </div>
           {usingDemoData && (
-            <span className="ml-2 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+            <span className="ml-2 hidden rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200 lg:inline-block">
               Preview Mode (Connect Postgres &amp; run db:seed for live data)
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
           {currentUser && (
-            <span className="hidden text-xs font-medium text-slate-600 dark:text-slate-300 sm:inline">
+            <span className="hidden text-xs font-medium text-slate-600 dark:text-slate-300 md:inline">
               {currentUser.name}
             </span>
           )}
@@ -1021,18 +1024,20 @@ export function UnifiedInbox({
                 setComposeError(null);
                 setComposeOpen(true);
               }}
+              title="Compose Email"
               className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-700"
             >
               <Mail className="h-3.5 w-3.5" />
-              Compose Email
+              <span className="hidden sm:inline">Compose Email</span>
             </button>
           )}
           <Link
             href="/websites"
+            title="Settings"
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             <Settings className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
-            Settings
+            <span className="hidden sm:inline">Settings</span>
           </Link>
 
           <ThemeToggle />
@@ -1055,14 +1060,21 @@ export function UnifiedInbox({
 
       {/* Main 3-Pane Workspace */}
       <div
+        style={
+          {
+            "--left-pane-width": `${leftWidth}px`,
+            "--right-pane-width": `${rightWidth}px`,
+          } as React.CSSProperties
+        }
         className={`flex min-h-0 flex-1 ${
           draggingPane ? "select-none cursor-col-resize" : ""
         }`}
       >
         {/* Left Rail: Views & Conversation Queue */}
         <aside
-          style={{ width: `${leftWidth}px` }}
-          className="flex shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+          className={`${
+            mobileView === "list" ? "flex w-full" : "hidden"
+          } shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 md:flex md:w-[var(--left-pane-width)]`}
         >
           {/* Top-level Status Filters: All, Open, Pending, Closed */}
           <div className="flex gap-1 border-b border-slate-200 p-2 text-xs dark:border-slate-800">
@@ -1258,6 +1270,7 @@ export function UnifiedInbox({
                     key={conv.id}
                     onClick={() => {
                       setSelectedId(conv.id);
+                      setMobileView("thread");
                       markConversationViewed(conv.id, conv.lastMessageAt);
                     }}
                     className={`w-full p-3 text-left transition ${
@@ -1364,31 +1377,55 @@ export function UnifiedInbox({
           aria-orientation="vertical"
           title="Drag to resize tickets column"
           onPointerDown={() => setDraggingPane("left")}
-          className={`w-1 shrink-0 cursor-col-resize transition-colors ${
+          className={`hidden w-1 shrink-0 cursor-col-resize transition-colors md:block ${
             draggingPane === "left" ? "bg-blue-500" : "bg-transparent hover:bg-blue-400/60"
           }`}
         />
 
         {/* Center Pane: Conversation Thread & Composer */}
-        <main className="flex min-w-0 flex-1 flex-col bg-slate-50 dark:bg-slate-950">
+        <main
+          className={`${
+            mobileView === "thread" ? "flex" : "hidden"
+          } min-w-0 flex-1 flex-col bg-slate-50 dark:bg-slate-950 md:flex`}
+        >
           {active ? (
             <>
-              <div className="flex items-center justify-between border-b border-slate-200 bg-white px-5 py-3 dark:border-slate-800 dark:bg-slate-900">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h2 className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      {active.subject || "Live Chat Conversation"}
-                    </h2>
-                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                      #{active.ticketNumber}
-                    </span>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2.5 sm:px-5 sm:py-3 dark:border-slate-800 dark:bg-slate-900">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMobileView("list")}
+                    title="Back to tickets"
+                    aria-label="Back to tickets"
+                    className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 md:hidden"
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                  </button>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <h2 className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        {active.subject || "Live Chat Conversation"}
+                      </h2>
+                      <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                        #{active.ticketNumber}
+                      </span>
+                    </div>
+                    <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                      {active.website.name} &middot; {active.website.supportEmail}
+                    </p>
                   </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {active.website.name} &middot; {active.website.supportEmail}
-                  </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMobileDetailsOpen(true)}
+                    title="Customer details"
+                    aria-label="Customer details"
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 lg:hidden"
+                  >
+                    <User className="h-3.5 w-3.5" />
+                  </button>
                   <button
                     type="button"
                     onClick={handleToggleBlockContact}
@@ -1397,21 +1434,23 @@ export function UnifiedInbox({
                         ? "Unblock sender"
                         : "Mark as spam & block future emails from this sender"
                     }
-                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2 sm:px-2.5 py-1.5 text-xs font-medium transition ${
                       active.contact.isBlocked
                         ? "border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
                         : "border-slate-200 bg-white text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-800 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
                     }`}
                   >
                     <Ban className="h-3.5 w-3.5" />
-                    {active.contact.isBlocked ? "Blocked (Unblock)" : "Spam / Block"}
+                    <span className="hidden sm:inline">
+                      {active.contact.isBlocked ? "Blocked (Unblock)" : "Spam / Block"}
+                    </span>
                   </button>
                   <select
                     value={active.status === "resolved" ? "closed" : active.status}
                     onChange={(e) =>
                       handleStatusChange(e.target.value as InboxConversation["status"])
                     }
-                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    className="rounded-lg border border-slate-200 bg-white px-2 sm:px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                   >
                     <option value="open">Open</option>
                     <option value="pending">Pending</option>
@@ -1793,10 +1832,32 @@ export function UnifiedInbox({
                   : "bg-transparent hover:bg-blue-400/60"
               }`}
             />
+            {mobileDetailsOpen && (
+              <div
+                onClick={() => setMobileDetailsOpen(false)}
+                className="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs lg:hidden"
+              />
+            )}
             <aside
-              style={{ width: `${rightWidth}px` }}
-              className="hidden shrink-0 flex-col border-l border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 lg:flex"
+              className={`${
+                mobileDetailsOpen
+                  ? "fixed inset-y-0 right-0 z-50 flex w-80 max-w-[85vw] shadow-2xl"
+                  : "hidden"
+              } shrink-0 flex-col overflow-y-auto border-l border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 lg:static lg:z-auto lg:flex lg:w-[var(--right-pane-width)] lg:shadow-none`}
             >
+              <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-2 dark:border-slate-800 lg:hidden">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Customer Details
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMobileDetailsOpen(false)}
+                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                  aria-label="Close customer details"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
               <div className="border-b border-slate-100 pb-4 dark:border-slate-800">
                 <div className="flex items-center gap-2.5">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
