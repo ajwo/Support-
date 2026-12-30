@@ -59,10 +59,15 @@ CREATE TABLE IF NOT EXISTS "contacts" (
   "email" text UNIQUE,
   "name" text,
   "phone" text,
+  "is_starred" boolean DEFAULT false NOT NULL,
+  "has_warning" boolean DEFAULT false NOT NULL,
   "custom_attributes" jsonb DEFAULT '{}'::jsonb,
   "last_seen_at" timestamp with time zone DEFAULT now() NOT NULL,
   "created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
+
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "is_starred" boolean DEFAULT false NOT NULL;
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "has_warning" boolean DEFAULT false NOT NULL;
 
 CREATE TABLE IF NOT EXISTS "conversations" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,

@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  AlertTriangle,
   Bot,
   CheckCircle2,
   Clock,
@@ -11,12 +12,15 @@ import {
   Inbox,
   Mail,
   MessageSquare,
+  Plus,
   Search,
   Send,
   Settings,
+  Star,
   StickyNote,
   Tag,
   User,
+  X,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
@@ -51,6 +55,8 @@ export interface InboxConversation {
     id: string;
     name: string | null;
     email: string | null;
+    isStarred?: boolean;
+    hasWarning?: boolean;
     customAttributes?: Record<string, unknown>;
   };
   assignedAgent: { id: string; name: string } | null;
@@ -78,6 +84,7 @@ export function UnifiedInbox({
   const [websiteFilter, setWebsiteFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [replyText, setReplyText] = useState("");
+  const [tagInput, setTagInput] = useState("");
   const [isInternalNote, setIsInternalNote] = useState(false);
   const [sending, setSending] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
@@ -210,6 +217,26 @@ export function UnifiedInbox({
             setConversations((prev) =>
               prev.map((c) => (c.id === convId ? { ...c, status } : c))
             );
+          } else if (data.type === "contact:updated") {
+            const d = data as unknown as {
+              contactId: string;
+              isStarred?: boolean;
+              hasWarning?: boolean;
+            };
+            setConversations((prev) =>
+              prev.map((c) =>
+                c.contact.id === d.contactId
+                  ? {
+                      ...c,
+                      contact: {
+                        ...c.contact,
+                        isStarred: d.isStarred ?? c.contact.isStarred,
+                        hasWarning: d.hasWarning ?? c.contact.hasWarning,
+                      },
+                    }
+                  : c
+              )
+            );
           }
         } catch {
           // ignore malformed event
@@ -332,6 +359,94 @@ export function UnifiedInbox({
         });
       } catch (err) {
         console.error("Failed to update status:", err);
+      }
+    }
+  }
+
+  async function toggleContactFlag(field: "isStarred" | "hasWarning") {
+    if (!active) return;
+    const contactId = active.contact.id;
+    const nextVal = !active.contact[field];
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.contact.id === contactId
+          ? { ...c, contact: { ...c.contact, [field]: nextVal } }
+          : c
+      )
+    );
+    if (!usingDemoData) {
+      try {
+        await fetch(`/api/contacts/${contactId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ [field]: nextVal }),
+        });
+      } catch (err) {
+        console.error("Failed to update contact flag:", err);
+      }
+    }
+  }
+
+  async function handleAddTag(rawName: string) {
+    if (!active) return;
+    const clean = rawName.trim();
+    if (!clean) return;
+    if (active.tags.some((t) => t.name.toLowerCase() === clean.toLowerCase())) {
+      setTagInput("");
+      return;
+    }
+
+    if (usingDemoData) {
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === active.id
+            ? {
+                ...c,
+                tags: [...c.tags, { id: `demo-${Date.now()}`, name: clean, color: "#64748b" }],
+              }
+            : c
+        )
+      );
+      setTagInput("");
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/conversations/${active.id}/tags`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: clean }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { tag: { id: string; name: string; color: string } };
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === active.id ? { ...c, tags: [...c.tags, data.tag] } : c
+          )
+        );
+        setTagInput("");
+      }
+    } catch (err) {
+      console.error("Failed to add tag:", err);
+    }
+  }
+
+  async function handleRemoveTag(tagId: string) {
+    if (!active) return;
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.id === active.id
+          ? { ...c, tags: c.tags.filter((t) => t.id !== tagId) }
+          : c
+      )
+    );
+    if (!usingDemoData) {
+      try {
+        await fetch(`/api/conversations/${active.id}/tags?tagId=${encodeURIComponent(tagId)}`, {
+          method: "DELETE",
+        });
+      } catch (err) {
+        console.error("Failed to remove tag:", err);
       }
     }
   }
@@ -519,6 +634,18 @@ export function UnifiedInbox({
                         <span className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
                           {conv.contact.name || conv.contact.email || "Visitor"}
                         </span>
+                        {conv.contact.isStarred && (
+                          <Star
+                            aria-label="Premium / Bespoke"
+                            className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-500"
+                          />
+                        )}
+                        {conv.contact.hasWarning && (
+                          <AlertTriangle
+                            aria-label="Warning"
+                            className="h-3.5 w-3.5 shrink-0 text-red-500"
+                          />
+                        )}
                       </div>
                       <span className="shrink-0 text-[11px] text-slate-400">
                         #{conv.ticketNumber}
@@ -644,7 +771,15 @@ export function UnifiedInbox({
                               <span>AI First-Responder</span>
                             </>
                           ) : isContact ? (
-                            <span>{active.contact.name || "Customer"}</span>
+                            <span className="inline-flex items-center gap-1">
+                              <span>{active.contact.name || "Customer"}</span>
+                              {active.contact.isStarred && (
+                                <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
+                              )}
+                              {active.contact.hasWarning && (
+                                <AlertTriangle className="h-3 w-3 text-red-500" />
+                              )}
+                            </span>
                           ) : (
                             <span>Agent</span>
                           )}
@@ -748,17 +883,63 @@ export function UnifiedInbox({
               style={{ width: `${rightWidth}px` }}
               className="hidden shrink-0 flex-col border-l border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 lg:flex"
             >
-              <div className="flex items-center gap-2.5 border-b border-slate-100 pb-4 dark:border-slate-800">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                  <User className="h-5 w-5" />
+              <div className="border-b border-slate-100 pb-4 dark:border-slate-800">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                    <User className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        {active.contact.name || "Anonymous Visitor"}
+                      </p>
+                      {active.contact.isStarred && (
+                        <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-500" />
+                      )}
+                      {active.contact.hasWarning && (
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-red-500" />
+                      )}
+                    </div>
+                    <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                      {active.contact.email || "No email captured"}
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                    {active.contact.name || "Anonymous Visitor"}
-                  </p>
-                  <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                    {active.contact.email || "No email captured"}
-                  </p>
+
+                {/* Customer Star & Warning Toggles */}
+                <div className="mt-3 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleContactFlag("isStarred")}
+                    className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition ${
+                      active.contact.isStarred
+                        ? "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                    }`}
+                  >
+                    <Star
+                      className={`h-3.5 w-3.5 ${
+                        active.contact.isStarred ? "fill-amber-400 text-amber-500" : ""
+                      }`}
+                    />
+                    {active.contact.isStarred ? "Starred" : "Add Star"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleContactFlag("hasWarning")}
+                    className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition ${
+                      active.contact.hasWarning
+                        ? "border-red-300 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/60 dark:text-red-300"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                    }`}
+                  >
+                    <AlertTriangle
+                      className={`h-3.5 w-3.5 ${
+                        active.contact.hasWarning ? "text-red-500" : ""
+                      }`}
+                    />
+                    {active.contact.hasWarning ? "Warning" : "Add Warning"}
+                  </button>
                 </div>
               </div>
 
@@ -799,15 +980,59 @@ export function UnifiedInbox({
                       active.tags.map((t) => (
                         <span
                           key={t.id}
-                          className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                          className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300"
                         >
                           {t.name}
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveTag(t.id)}
+                            className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-100"
+                            aria-label={`Remove ${t.name}`}
+                          >
+                            <X className="h-2.5 w-2.5" />
+                          </button>
                         </span>
                       ))
                     ) : (
                       <span className="text-slate-400">No tags</span>
                     )}
                   </div>
+
+                  {/* Quick-add common tags & custom tag input */}
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {["Premium", "Bespoke"].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => handleAddTag(preset)}
+                        className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                      >
+                        + {preset}
+                      </button>
+                    ))}
+                  </div>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      handleAddTag(tagInput);
+                    }}
+                    className="mt-2 flex gap-1.5"
+                  >
+                    <input
+                      type="text"
+                      value={tagInput}
+                      onChange={(e) => setTagInput(e.target.value)}
+                      placeholder="Add tag..."
+                      className="min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!tagInput.trim()}
+                      className="inline-flex items-center rounded-md bg-slate-900 px-2 py-1 text-[11px] font-medium text-white hover:bg-slate-800 disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900"
+                    >
+                      <Plus className="h-3 w-3" />
+                    </button>
+                  </form>
                 </div>
               </div>
             </aside>

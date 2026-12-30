@@ -151,6 +151,8 @@ export default async function HomePage() {
           id: c.contact.id,
           name: c.contact.name,
           email: c.contact.email,
+          isStarred: c.contact.isStarred,
+          hasWarning: c.contact.hasWarning,
         },
         assignedAgent: c.assignedAgent
           ? { id: c.assignedAgent.id, name: c.assignedAgent.name }

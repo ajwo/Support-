@@ -153,6 +153,8 @@ export async function POST(req: NextRequest) {
           id: contact.id,
           name: contact.name,
           email: contact.email,
+          isStarred: contact.isStarred,
+          hasWarning: contact.hasWarning,
         },
         assignedAgent: null,
         tags: [],

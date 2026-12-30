@@ -26,6 +26,12 @@ export type RealtimeEvent =
       type: "conversation:updated";
       conversationId: string;
       status?: string;
+    }
+  | {
+      type: "contact:updated";
+      contactId: string;
+      isStarred?: boolean;
+      hasWarning?: boolean;
     };
 
 class RealtimeHub {
