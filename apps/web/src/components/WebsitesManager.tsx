@@ -749,7 +749,7 @@ export function WebsitesManager({
       <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
 
         {/* Settings Navigation Tabs */}
-        <div className="flex gap-2 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex gap-2 overflow-x-auto whitespace-nowrap border-b border-slate-200 dark:border-slate-800">
           <button
             type="button"
             onClick={() => setActiveTab("websites")}
