@@ -128,8 +128,11 @@ export function WebsitesManager({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [visibleEmbedIds, setVisibleEmbedIds] = useState<Record<string, boolean>>({});
 
-  // Website customization state
+  // Website edit & customization state
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftSiteName, setDraftSiteName] = useState("");
+  const [draftSiteDomain, setDraftSiteDomain] = useState("");
+  const [draftSupportEmail, setDraftSupportEmail] = useState("");
   const [draftTheme, setDraftTheme] = useState<WidgetThemeConfig | null>(null);
   const [draftLabelName, setDraftLabelName] = useState("");
   const [draftLabelColor, setDraftLabelColor] = useState("#475569");
@@ -476,6 +479,9 @@ export function WebsitesManager({
       return;
     }
     setEditingId(site.id);
+    setDraftSiteName(site.name);
+    setDraftSiteDomain(site.domain);
+    setDraftSupportEmail(site.supportEmail);
     setDraftTheme({ ...site.widgetTheme });
     setDraftLabelName(site.labelName ?? "");
     setDraftLabelColor(site.labelColor || "#475569");
@@ -490,6 +496,9 @@ export function WebsitesManager({
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          name: draftSiteName.trim() || undefined,
+          domain: draftSiteDomain.trim() || undefined,
+          supportEmail: draftSupportEmail.trim() || undefined,
           inboundEmail: draftInboundEmail.trim() || null,
           labelName: draftLabelName.trim() || null,
           labelColor: draftLabelColor,
@@ -959,8 +968,8 @@ export function WebsitesManager({
                                 : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                             }`}
                           >
-                            <Palette className="h-3.5 w-3.5" />
-                            Customize Widget
+                            <Pencil className="h-3.5 w-3.5" />
+                            Edit
                           </button>
 
                           <Link
@@ -1003,9 +1012,48 @@ export function WebsitesManager({
                         </div>
                       </div>
 
-                      {/* Customization Panel */}
+                      {/* Edit & Customization Panel */}
                       {isEditing && draftTheme && (
                         <div className="mt-4 space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/60">
+                          <div className="grid grid-cols-1 gap-3 border-b border-slate-200 pb-3 dark:border-slate-700 sm:grid-cols-3">
+                            <div>
+                              <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                                Site Name
+                              </label>
+                              <input
+                                type="text"
+                                value={draftSiteName}
+                                onChange={(e) => setDraftSiteName(e.target.value)}
+                                placeholder="Brand Name"
+                                className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                                Domain
+                              </label>
+                              <input
+                                type="text"
+                                value={draftSiteDomain}
+                                onChange={(e) => setDraftSiteDomain(e.target.value)}
+                                placeholder="example.com"
+                                className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                                Support Email
+                              </label>
+                              <input
+                                type="email"
+                                value={draftSupportEmail}
+                                onChange={(e) => setDraftSupportEmail(e.target.value)}
+                                placeholder="support@example.com"
+                                className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                              />
+                            </div>
+                          </div>
+
                           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                             <div>
                               <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
