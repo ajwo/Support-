@@ -6,7 +6,7 @@ import { db, bootstrapDatabase, conversations, messages } from "@support/db";
 import { realtimeHub } from "./src/lib/realtime";
 
 const dev = process.env.NODE_ENV !== "production";
-const hostname = process.env.HOSTNAME ?? "0.0.0.0";
+const hostname = "0.0.0.0";
 const port = Number(process.env.PORT ?? 3000);
 
 const app = next({ dev, hostname, port });
@@ -14,11 +14,9 @@ const handle = app.getRequestHandler();
 
 async function main() {
   if (process.env.DATABASE_URL) {
-    try {
-      await bootstrapDatabase();
-    } catch (err) {
+    bootstrapDatabase().catch((err) => {
       console.error("[server] Database bootstrap error:", err);
-    }
+    });
   }
 
   await app.prepare();
