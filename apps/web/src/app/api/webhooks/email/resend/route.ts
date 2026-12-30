@@ -224,9 +224,19 @@ export async function POST(req: NextRequest) {
         .where(eq(conversations.id, conversationId));
     }
 
+    const htmlFallback = inbound.htmlBody
+      ? inbound.htmlBody
+          .replace(/<style[\s\S]*?<\/style>/gi, " ")
+          .replace(/<script[\s\S]*?<\/script>/gi, " ")
+          .replace(/<[^>]+>/g, " ")
+          .replace(/\s+/g, " ")
+          .trim()
+      : "";
+
     const bodyText =
       inbound.strippedReplyText?.trim() ||
       inbound.textBody?.trim() ||
+      htmlFallback ||
       "(empty email)";
 
     const [createdMsg] = await db
@@ -300,7 +310,11 @@ export async function POST(req: NextRequest) {
       isNewConversation,
     });
   } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
     console.error("[Resend Webhook Error]", err);
-    return NextResponse.json({ error: "Failed to process inbound email" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to process inbound email", detail },
+      { status: 500 }
+    );
   }
 }

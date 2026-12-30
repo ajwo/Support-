@@ -27,10 +27,21 @@ export function stripQuotedReply(text: string): string {
 
 export class ResendTransport implements EmailTransport {
   readonly provider = "resend" as const;
-  private client: Resend;
+  private apiKey: string;
+  private client: Resend | null = null;
 
   constructor(apiKey = process.env.RESEND_API_KEY ?? "") {
-    this.client = new Resend(apiKey);
+    this.apiKey = apiKey;
+  }
+
+  private getClient(): Resend {
+    if (!this.apiKey) {
+      throw new Error("RESEND_API_KEY is not configured");
+    }
+    if (!this.client) {
+      this.client = new Resend(this.apiKey);
+    }
+    return this.client;
   }
 
   async send(input: OutboundEmailInput): Promise<OutboundEmailResult> {
@@ -38,7 +49,7 @@ export class ResendTransport implements EmailTransport {
     if (input.inReplyTo) headers["In-Reply-To"] = input.inReplyTo;
     if (input.references?.length) headers["References"] = input.references.join(" ");
 
-    const { data, error } = await this.client.emails.send({
+    const { data, error } = await this.getClient().emails.send({
       from: input.from,
       to: input.to,
       replyTo: input.replyTo,
@@ -66,6 +77,14 @@ export class ResendTransport implements EmailTransport {
     const fromName = match?.[1]?.trim() || undefined;
     const fromEmail = (match?.[2] ?? fromRaw).trim().toLowerCase();
 
+    const toRawList = Array.isArray(raw.to) ? raw.to.map(String) : [String(raw.to ?? "")];
+    const toEmails = toRawList
+      .map((entry) => {
+        const m = entry.match(/<([^<>]+@[^<>]+)>/);
+        return (m?.[1] ?? entry).trim().toLowerCase();
+      })
+      .filter(Boolean);
+
     const headersObj = (raw.headers as Record<string, string> | undefined) ?? {};
     const referencesRaw = headersObj["references"] ?? headersObj["References"] ?? "";
 
@@ -73,7 +92,7 @@ export class ResendTransport implements EmailTransport {
       provider: "resend",
       fromEmail,
       fromName,
-      toEmails: Array.isArray(raw.to) ? raw.to.map(String) : [String(raw.to ?? "")],
+      toEmails,
       subject: String(raw.subject ?? "(No subject)"),
       textBody,
       strippedReplyText: stripQuotedReply(textBody),
