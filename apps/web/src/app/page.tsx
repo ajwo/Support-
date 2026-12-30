@@ -1,4 +1,6 @@
-import { db, conversations, websites } from "@support/db";
+import path from "node:path";
+import fs from "node:fs";
+import { db, bootstrapDatabase, conversations, websites } from "@support/db";
 import { asc, desc } from "drizzle-orm";
 import {
   UnifiedInbox,
@@ -103,6 +105,17 @@ export default async function HomePage() {
   let usingDemoData = true;
 
   try {
+    if (process.env.DATABASE_URL) {
+      const candidates = [
+        path.resolve(process.cwd(), "packages/db/drizzle"),
+        path.resolve(process.cwd(), "../../packages/db/drizzle"),
+      ];
+      const migrationsFolder = candidates.find((p) => fs.existsSync(p));
+      if (migrationsFolder) {
+        await bootstrapDatabase(migrationsFolder);
+      }
+    }
+
     const dbSites = await db.select().from(websites).orderBy(asc(websites.name));
     if (dbSites.length > 0) {
       siteRows = dbSites.map((s) => ({
@@ -164,7 +177,8 @@ export default async function HomePage() {
       }));
       usingDemoData = false;
     }
-  } catch {
+  } catch (err) {
+    console.error("[page] Failed to load live data from Postgres:", err);
     // Database not yet running or migrated; fall back to preview data
     usingDemoData = true;
   }
