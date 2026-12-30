@@ -75,6 +75,7 @@ export interface InboxConversation {
     countryCode?: string | null;
     isStarred?: boolean;
     hasWarning?: boolean;
+    notes?: string | null;
     customAttributes?: Record<string, unknown>;
   };
   assignedAgent: { id: string; name: string } | null;
@@ -103,6 +104,9 @@ export function UnifiedInbox({
   const [search, setSearch] = useState("");
   const [replyText, setReplyText] = useState("");
   const [tagInput, setTagInput] = useState("");
+  const [notesDraft, setNotesDraft] = useState("");
+  const [savingNotes, setSavingNotes] = useState(false);
+  const [notesSaved, setNotesSaved] = useState(false);
   const [isInternalNote, setIsInternalNote] = useState(false);
   const [sending, setSending] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
@@ -241,6 +245,7 @@ export function UnifiedInbox({
               isStarred?: boolean;
               hasWarning?: boolean;
               countryCode?: string | null;
+              notes?: string | null;
             };
             setConversations((prev) =>
               prev.map((c) =>
@@ -253,6 +258,7 @@ export function UnifiedInbox({
                         hasWarning: d.hasWarning ?? c.contact.hasWarning,
                         countryCode:
                           d.countryCode !== undefined ? d.countryCode : c.contact.countryCode,
+                        notes: d.notes !== undefined ? d.notes : c.contact.notes,
                       },
                     }
                   : c
@@ -430,6 +436,42 @@ export function UnifiedInbox({
         console.error("Failed to update country:", err);
       }
     }
+  }
+
+  useEffect(() => {
+    setNotesDraft(active?.contact.notes ?? "");
+    setNotesSaved(false);
+  }, [active?.contact.id, active?.contact.notes]);
+
+  async function handleSaveNotes() {
+    if (!active || savingNotes) return;
+    if ((active.contact.notes ?? "") === notesDraft) return;
+    const contactId = active.contact.id;
+    setSavingNotes(true);
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.contact.id === contactId
+          ? { ...c, contact: { ...c.contact, notes: notesDraft } }
+          : c
+      )
+    );
+    if (!usingDemoData) {
+      try {
+        await fetch(`/api/contacts/${contactId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ notes: notesDraft }),
+        });
+        setNotesSaved(true);
+        setTimeout(() => setNotesSaved(false), 2000);
+      } catch (err) {
+        console.error("Failed to save customer notes:", err);
+      }
+    } else {
+      setNotesSaved(true);
+      setTimeout(() => setNotesSaved(false), 2000);
+    }
+    setSavingNotes(false);
   }
 
   async function handleAddTag(rawName: string) {
@@ -1106,6 +1148,36 @@ export function UnifiedInbox({
                       <Plus className="h-3 w-3" />
                     </button>
                   </form>
+                </div>
+
+                {/* Customer Notes */}
+                <div className="border-t border-slate-100 pt-4 dark:border-slate-800">
+                  <div className="flex items-center justify-between">
+                    <p className="font-semibold uppercase tracking-wider text-slate-400">
+                      Customer Notes
+                    </p>
+                    {notesSaved && (
+                      <span className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+                        Saved
+                      </span>
+                    )}
+                  </div>
+                  <textarea
+                    rows={4}
+                    value={notesDraft}
+                    onChange={(e) => setNotesDraft(e.target.value)}
+                    onBlur={handleSaveNotes}
+                    placeholder="Add persistent notes about this customer..."
+                    className="mt-2 w-full resize-y rounded-lg border border-slate-200 bg-slate-50/70 p-2 text-xs text-slate-800 outline-none focus:border-blue-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:bg-slate-800"
+                  />
+                  <button
+                    type="button"
+                    disabled={savingNotes || (active.contact.notes ?? "") === notesDraft}
+                    onClick={handleSaveNotes}
+                    className="mt-1.5 w-full rounded-md border border-slate-200 bg-white py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                  >
+                    {savingNotes ? "Saving..." : "Save Notes"}
+                  </button>
                 </div>
               </div>
             </aside>

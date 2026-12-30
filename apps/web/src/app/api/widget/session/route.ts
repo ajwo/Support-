@@ -185,6 +185,7 @@ export async function POST(req: NextRequest) {
           countryCode: contact.countryCode,
           isStarred: contact.isStarred,
           hasWarning: contact.hasWarning,
+          notes: contact.notes,
         },
         assignedAgent: null,
         tags: [],

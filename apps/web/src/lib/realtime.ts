@@ -33,6 +33,7 @@ export type RealtimeEvent =
       isStarred?: boolean;
       hasWarning?: boolean;
       countryCode?: string | null;
+      notes?: string | null;
     };
 
 class RealtimeHub {

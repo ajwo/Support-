@@ -13,6 +13,7 @@ export async function PATCH(
       isStarred?: boolean;
       hasWarning?: boolean;
       countryCode?: string | null;
+      notes?: string | null;
       name?: string;
     };
 
@@ -22,6 +23,9 @@ export async function PATCH(
     if (body.countryCode !== undefined) {
       const cleanCode = body.countryCode?.trim().toUpperCase() || null;
       updates.countryCode = cleanCode && /^[A-Z]{2}$/.test(cleanCode) ? cleanCode : null;
+    }
+    if (body.notes !== undefined) {
+      updates.notes = body.notes ?? null;
     }
     if (typeof body.name === "string" && body.name.trim()) updates.name = body.name.trim();
 
@@ -45,6 +49,7 @@ export async function PATCH(
       isStarred: updated.isStarred,
       hasWarning: updated.hasWarning,
       countryCode: updated.countryCode,
+      notes: updated.notes,
     });
 
     return NextResponse.json({ contact: updated });

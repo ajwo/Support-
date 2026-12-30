@@ -125,6 +125,7 @@ export const contacts = pgTable(
     countryCode: text("country_code"),
     isStarred: boolean("is_starred").notNull().default(false),
     hasWarning: boolean("has_warning").notNull().default(false),
+    notes: text("notes"),
     customAttributes: jsonb("custom_attributes").$type<Record<string, unknown>>().default({}),
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).defaultNow().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
