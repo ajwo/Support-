@@ -159,7 +159,7 @@ export function WebsitesManager({ initialWebsites }: { initialWebsites: WebsiteR
             </Link>
             <div>
               <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-                Websites &amp; Chat Widgets
+                Settings
               </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Manage your brands, customize widget appearance, and copy embed snippets.

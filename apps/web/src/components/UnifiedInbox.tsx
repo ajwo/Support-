@@ -365,7 +365,7 @@ export function UnifiedInbox({
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             <Settings className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
-            Websites &amp; Widget
+            Settings
           </Link>
           <Link
             href="/widget-demo"
