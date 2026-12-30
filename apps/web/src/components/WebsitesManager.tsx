@@ -1067,10 +1067,10 @@ export function WebsitesManager({
                             </div>
                           </div>
 
-                          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div>
                               <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
-                                Primary Color
+                                Launcher Button Color
                               </label>
                               <div className="mt-1 flex items-center gap-2">
                                 <input
@@ -1086,30 +1086,6 @@ export function WebsitesManager({
                                   value={draftTheme.primaryColor}
                                   onChange={(e) =>
                                     setDraftTheme({ ...draftTheme, primaryColor: e.target.value })
-                                  }
-                                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-mono outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                                />
-                              </div>
-                            </div>
-
-                            <div>
-                              <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
-                                Accent Color
-                              </label>
-                              <div className="mt-1 flex items-center gap-2">
-                                <input
-                                  type="color"
-                                  value={draftTheme.accentColor}
-                                  onChange={(e) =>
-                                    setDraftTheme({ ...draftTheme, accentColor: e.target.value })
-                                  }
-                                  className="h-8 w-10 cursor-pointer rounded border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900"
-                                />
-                                <input
-                                  type="text"
-                                  value={draftTheme.accentColor}
-                                  onChange={(e) =>
-                                    setDraftTheme({ ...draftTheme, accentColor: e.target.value })
                                   }
                                   className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-mono outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                                 />
