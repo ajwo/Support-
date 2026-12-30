@@ -12,6 +12,7 @@ import {
   websites,
 } from "@support/db";
 import { realtimeHub } from "./src/lib/realtime";
+// Gemini AI responder (bundled in Dockerfile runner stage)
 import { generateChatAiResponse, isGeminiConfigured } from "./src/lib/ai";
 
 const dev = process.env.NODE_ENV !== "production";
