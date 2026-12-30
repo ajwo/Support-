@@ -357,6 +357,45 @@ export function UnifiedInbox({
     });
   }, [conversations, selectedWebsiteIds, statusFilter, channelFilter, search]);
 
+  const statusCounts = useMemo(() => {
+    const counts = { all: 0, open: 0, pending: 0, closed: 0 };
+    for (const c of conversations) {
+      if (selectedWebsiteIds.length > 0 && !selectedWebsiteIds.includes(c.website.id)) continue;
+      if (channelFilter !== "all" && c.channel !== channelFilter) continue;
+      counts.all += 1;
+      if (c.status === "open") counts.open += 1;
+      else if (c.status === "pending") counts.pending += 1;
+      else if (c.status === "closed" || c.status === "resolved") counts.closed += 1;
+    }
+    return counts;
+  }, [conversations, selectedWebsiteIds, channelFilter]);
+
+  const channelCounts = useMemo(() => {
+    const counts = { all: 0, email: 0, web_chat: 0 };
+    for (const c of conversations) {
+      if (selectedWebsiteIds.length > 0 && !selectedWebsiteIds.includes(c.website.id)) continue;
+      if (statusFilter === "open" && c.status !== "open") continue;
+      if (statusFilter === "pending" && c.status !== "pending") continue;
+      if (statusFilter === "closed" && c.status !== "closed" && c.status !== "resolved") continue;
+      counts.all += 1;
+      if (c.channel === "email") counts.email += 1;
+      else if (c.channel === "web_chat") counts.web_chat += 1;
+    }
+    return counts;
+  }, [conversations, selectedWebsiteIds, statusFilter]);
+
+  const websiteCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const c of conversations) {
+      if (statusFilter === "open" && c.status !== "open") continue;
+      if (statusFilter === "pending" && c.status !== "pending") continue;
+      if (statusFilter === "closed" && c.status !== "closed" && c.status !== "resolved") continue;
+      if (channelFilter !== "all" && c.channel !== channelFilter) continue;
+      map[c.website.id] = (map[c.website.id] ?? 0) + 1;
+    }
+    return map;
+  }, [conversations, statusFilter, channelFilter]);
+
   const active = useMemo(
     () => conversations.find((c) => c.id === selectedId) ?? filtered[0] ?? null,
     [conversations, selectedId, filtered]
@@ -706,10 +745,10 @@ export function UnifiedInbox({
           <div className="flex gap-1 border-b border-slate-200 p-2 text-xs dark:border-slate-800">
             {(
               [
-                { id: "all", label: "All", icon: Inbox },
-                { id: "open", label: "Open", icon: MessageSquare },
-                { id: "pending", label: "Pending", icon: Clock },
-                { id: "closed", label: "Closed", icon: CheckCircle2 },
+                { id: "all", label: "All", icon: Inbox, count: statusCounts.all },
+                { id: "open", label: "Open", icon: MessageSquare, count: statusCounts.open },
+                { id: "pending", label: "Pending", icon: Clock, count: statusCounts.pending },
+                { id: "closed", label: "Closed", icon: CheckCircle2, count: statusCounts.closed },
               ] as const
             ).map((tab) => {
               const Icon = tab.icon;
@@ -717,14 +756,23 @@ export function UnifiedInbox({
                 <button
                   key={tab.id}
                   onClick={() => setStatusFilter(tab.id)}
-                  className={`flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1.5 font-medium transition ${
+                  className={`flex flex-1 items-center justify-center gap-1 rounded-md px-1.5 py-1.5 font-medium transition ${
                     statusFilter === tab.id
                       ? "bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300"
                       : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" />
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
                   <span>{tab.label}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.2 text-[10px] font-semibold ${
+                      statusFilter === tab.id
+                        ? "bg-blue-100 text-blue-700 dark:bg-blue-900/70 dark:text-blue-200"
+                        : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
                 </button>
               );
             })}
@@ -735,21 +783,22 @@ export function UnifiedInbox({
             <div className="flex items-center gap-1">
               {(
                 [
-                  { id: "all", label: "All" },
-                  { id: "email", label: "Email" },
-                  { id: "web_chat", label: "Chat" },
+                  { id: "all", label: "All", count: channelCounts.all },
+                  { id: "email", label: "Email", count: channelCounts.email },
+                  { id: "web_chat", label: "Chat", count: channelCounts.web_chat },
                 ] as const
               ).map((ch) => (
                 <button
                   key={ch.id}
                   onClick={() => setChannelFilter(ch.id)}
-                  className={`rounded px-2 py-0.5 font-medium transition ${
+                  className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-medium transition ${
                     channelFilter === ch.id
                       ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
                       : "text-slate-600 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-800"
                   }`}
                 >
-                  {ch.label}
+                  <span>{ch.label}</span>
+                  <span className="text-[10px] opacity-75">({ch.count})</span>
                 </button>
               ))}
             </div>
@@ -778,19 +827,24 @@ export function UnifiedInbox({
               </button>
 
               {websiteMenuOpen && (
-                <div className="absolute right-0 z-30 mt-1 w-52 rounded-lg border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-800">
+                <div className="absolute right-0 z-30 mt-1 w-56 rounded-lg border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-800">
                   <button
                     type="button"
                     onClick={() => setSelectedWebsiteIds([])}
-                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-700"
+                    className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-700"
                   >
-                    <input
-                      type="checkbox"
-                      readOnly
-                      checked={selectedWebsiteIds.length === 0}
-                      className="h-3.5 w-3.5 rounded border-slate-300 accent-blue-600"
-                    />
-                    <span>All Websites ({websites.length})</span>
+                    <span className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        readOnly
+                        checked={selectedWebsiteIds.length === 0}
+                        className="h-3.5 w-3.5 rounded border-slate-300 accent-blue-600"
+                      />
+                      <span>All Websites</span>
+                    </span>
+                    <span className="text-[10px] text-slate-400">
+                      {Object.values(websiteCounts).reduce((a, b) => a + b, 0)}
+                    </span>
                   </button>
                   <div className="my-1 border-t border-slate-100 dark:border-slate-700" />
                   <div className="max-h-48 overflow-y-auto">
@@ -801,19 +855,24 @@ export function UnifiedInbox({
                           key={w.id}
                           type="button"
                           onClick={() => toggleWebsiteFilter(w.id)}
-                          className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[11px] text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-700"
+                          className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-[11px] text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-700"
                         >
-                          <input
-                            type="checkbox"
-                            readOnly
-                            checked={checked}
-                            className="h-3.5 w-3.5 rounded border-slate-300 accent-blue-600"
-                          />
-                          <span
-                            className="h-2.5 w-2.5 shrink-0 rounded-full"
-                            style={{ backgroundColor: w.labelColor || "#475569" }}
-                          />
-                          <span className="truncate">{w.labelName || w.name}</span>
+                          <span className="flex min-w-0 items-center gap-2">
+                            <input
+                              type="checkbox"
+                              readOnly
+                              checked={checked}
+                              className="h-3.5 w-3.5 rounded border-slate-300 accent-blue-600"
+                            />
+                            <span
+                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: w.labelColor || "#475569" }}
+                            />
+                            <span className="truncate">{w.labelName || w.name}</span>
+                          </span>
+                          <span className="shrink-0 text-[10px] text-slate-400">
+                            {websiteCounts[w.id] ?? 0}
+                          </span>
                         </button>
                       );
                     })}
