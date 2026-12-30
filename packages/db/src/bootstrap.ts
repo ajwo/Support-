@@ -1,4 +1,5 @@
-import { count } from "drizzle-orm";
+import crypto from "node:crypto";
+import { count, eq } from "drizzle-orm";
 import {
   pool,
   db,
@@ -11,6 +12,12 @@ import {
   conversationTags,
   cannedResponses,
 } from "./index";
+
+function hashStarterPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `${salt}:${derived}`;
+}
 
 let bootstrapPromise: Promise<void> | null = null;
 
@@ -165,6 +172,19 @@ export function bootstrapDatabase(): Promise<void> {
 async function runBootstrap(): Promise<void> {
   await pool.query(INIT_SCHEMA_SQL);
 
+  // Upgrade any legacy placeholder hashes from earlier seed runs
+  const placeholderUsers = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.passwordHash, "demo_hash_replace_in_auth"));
+  if (placeholderUsers.length > 0) {
+    const starterHash = hashStarterPassword("admin1234");
+    await db
+      .update(users)
+      .set({ passwordHash: starterHash })
+      .where(eq(users.passwordHash, "demo_hash_replace_in_auth"));
+  }
+
   const [{ value: websiteCount }] = await db
     .select({ value: count() })
     .from(websites);
@@ -196,20 +216,21 @@ async function runBootstrap(): Promise<void> {
     .onConflictDoNothing()
     .returning();
 
+  const starterHash = hashStarterPassword("admin1234");
   const [admin] = await db
     .insert(users)
     .values([
       {
         email: "alex@company.com",
         name: "Alex Morgan",
-        passwordHash: "demo_hash_replace_in_auth",
+        passwordHash: starterHash,
         role: "admin",
         status: "online",
       },
       {
         email: "sam@company.com",
         name: "Sam Taylor",
-        passwordHash: "demo_hash_replace_in_auth",
+        passwordHash: starterHash,
         role: "agent",
         status: "online",
       },

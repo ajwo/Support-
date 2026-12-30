@@ -1,10 +1,17 @@
-import { db, conversationTags, tags, websites } from "@support/db";
+import { redirect } from "next/navigation";
+import { db, conversationTags, tags, users, websites } from "@support/db";
 import { asc, count, eq } from "drizzle-orm";
+import { getCurrentUser } from "@/lib/auth";
 import { WebsitesManager } from "@/components/WebsitesManager";
 
 export const dynamic = "force-dynamic";
 
 export default async function WebsitesPage() {
+  const currentUser = await getCurrentUser();
+  if (!currentUser) {
+    redirect("/login");
+  }
+
   const rows = await db
     .select({
       id: websites.id,
@@ -31,6 +38,19 @@ export default async function WebsitesPage() {
     .groupBy(tags.id)
     .orderBy(asc(tags.name));
 
+  const userRows =
+    currentUser.role === "admin"
+      ? await db
+          .select({
+            id: users.id,
+            name: users.name,
+            email: users.email,
+            role: users.role,
+          })
+          .from(users)
+          .orderBy(asc(users.name))
+      : [];
+
   return (
     <WebsitesManager
       initialWebsites={rows}
@@ -40,6 +60,8 @@ export default async function WebsitesPage() {
         color: t.color,
         usageCount: Number(t.usageCount),
       }))}
+      initialUsers={userRows}
+      currentUser={currentUser}
     />
   );
 }

@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Check,
@@ -10,11 +11,14 @@ import {
   ExternalLink,
   GitMerge,
   Globe,
+  LogOut,
   Palette,
   Pencil,
   Plus,
+  Shield,
   Tag,
   Trash2,
+  Users,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
@@ -44,14 +48,26 @@ export interface TagRow {
   usageCount: number;
 }
 
+export interface UserRow {
+  id: string;
+  name: string;
+  email: string;
+  role: "admin" | "agent";
+}
+
 export function WebsitesManager({
   initialWebsites,
   initialTags = [],
+  initialUsers = [],
+  currentUser,
 }: {
   initialWebsites: WebsiteRow[];
   initialTags?: TagRow[];
+  initialUsers?: UserRow[];
+  currentUser?: UserRow;
 }) {
-  const [activeTab, setActiveTab] = useState<"websites" | "tags">("websites");
+  const router = useRouter();
+  const [activeTab, setActiveTab] = useState<"websites" | "tags" | "users">("websites");
 
   // Websites state
   const [websites, setWebsites] = useState<WebsiteRow[]>(initialWebsites);
@@ -92,6 +108,24 @@ export function WebsitesManager({
   const [mergeSourceId, setMergeSourceId] = useState<string>("");
   const [mergeTargetId, setMergeTargetId] = useState<string>("");
   const [merging, setMerging] = useState(false);
+
+  // Users state (admin-only)
+  const [usersList, setUsersList] = useState<UserRow[]>(initialUsers);
+  const [newUserName, setNewUserName] = useState("");
+  const [newUserEmail, setNewUserEmail] = useState("");
+  const [newUserPassword, setNewUserPassword] = useState("");
+  const [newUserRole, setNewUserRole] = useState<"admin" | "agent">("agent");
+  const [userError, setUserError] = useState<string | null>(null);
+  const [creatingUser, setCreatingUser] = useState(false);
+
+  const [editingUserId, setEditingUserId] = useState<string | null>(null);
+  const [editUserName, setEditUserName] = useState("");
+  const [editUserRole, setEditUserRole] = useState<"admin" | "agent">("agent");
+  const [editUserPassword, setEditUserPassword] = useState("");
+  const [savingUser, setSavingUser] = useState(false);
+
+  const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<string | null>(null);
+  const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -304,6 +338,97 @@ export function WebsitesManager({
     }
   }
 
+  async function handleCreateUser(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newUserName.trim() || !newUserEmail.trim() || newUserPassword.length < 6 || creatingUser) {
+      return;
+    }
+    setUserError(null);
+    setCreatingUser(true);
+    try {
+      const res = await fetch("/api/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: newUserName.trim(),
+          email: newUserEmail.trim(),
+          password: newUserPassword,
+          role: newUserRole,
+        }),
+      });
+      const data = (await res.json()) as { user?: UserRow; error?: string };
+      if (!res.ok) {
+        setUserError(data.error ?? "Failed to create user");
+      } else if (data.user) {
+        setUsersList((prev) =>
+          [...prev, data.user!].sort((a, b) => a.name.localeCompare(b.name))
+        );
+        setNewUserName("");
+        setNewUserEmail("");
+        setNewUserPassword("");
+        setNewUserRole("agent");
+      }
+    } finally {
+      setCreatingUser(false);
+    }
+  }
+
+  function startEditUser(u: UserRow) {
+    setEditingUserId(u.id);
+    setEditUserName(u.name);
+    setEditUserRole(u.role);
+    setEditUserPassword("");
+    setUserError(null);
+  }
+
+  async function handleSaveUser(userId: string) {
+    if (!editUserName.trim() || savingUser) return;
+    setUserError(null);
+    setSavingUser(true);
+    try {
+      const res = await fetch(`/api/users/${userId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: editUserName.trim(),
+          role: editUserRole,
+          password: editUserPassword || undefined,
+        }),
+      });
+      const data = (await res.json()) as { user?: UserRow; error?: string };
+      if (!res.ok) {
+        setUserError(data.error ?? "Failed to update user");
+      } else if (data.user) {
+        setUsersList((prev) =>
+          prev
+            .map((u) => (u.id === userId ? data.user! : u))
+            .sort((a, b) => a.name.localeCompare(b.name))
+        );
+        setEditingUserId(null);
+      }
+    } finally {
+      setSavingUser(false);
+    }
+  }
+
+  async function handleDeleteUser(userId: string) {
+    if (deletingUserId) return;
+    setUserError(null);
+    setDeletingUserId(userId);
+    try {
+      const res = await fetch(`/api/users/${userId}`, { method: "DELETE" });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setUserError(data.error ?? "Failed to delete user");
+      } else {
+        setUsersList((prev) => prev.filter((u) => u.id !== userId));
+        setConfirmDeleteUserId(null);
+      }
+    } finally {
+      setDeletingUserId(null);
+    }
+  }
+
   return (
     <div className="min-h-screen overflow-y-auto bg-slate-50 p-6 dark:bg-slate-950">
       <div className="mx-auto max-w-4xl space-y-6">
@@ -326,7 +451,21 @@ export function WebsitesManager({
             </div>
           </div>
 
-          <ThemeToggle />
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <button
+              type="button"
+              onClick={async () => {
+                await fetch("/api/auth/logout", { method: "POST" });
+                router.push("/login");
+                router.refresh();
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            >
+              <LogOut className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
+              <span className="hidden sm:inline">Sign Out</span>
+            </button>
+          </div>
         </div>
 
         {/* Settings Navigation Tabs */}
@@ -355,6 +494,20 @@ export function WebsitesManager({
             <Tag className="h-3.5 w-3.5" />
             Tags ({tags.length})
           </button>
+          {currentUser?.role === "admin" && (
+            <button
+              type="button"
+              onClick={() => setActiveTab("users")}
+              className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold transition ${
+                activeTab === "users"
+                  ? "border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400"
+                  : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+              }`}
+            >
+              <Users className="h-3.5 w-3.5" />
+              Users ({usersList.length})
+            </button>
+          )}
         </div>
 
         {activeTab === "websites" ? (
@@ -693,7 +846,7 @@ export function WebsitesManager({
               )}
             </div>
           </>
-        ) : (
+        ) : activeTab === "tags" ? (
           /* Tag Management Screen */
           <div className="space-y-6">
             {tagError && (
@@ -912,6 +1065,201 @@ export function WebsitesManager({
                   })}
                 </div>
               )}
+            </div>
+          </div>
+        ) : (
+          /* Admin User Management Screen */
+          <div className="space-y-6">
+            {userError && (
+              <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+                {userError}
+              </div>
+            )}
+
+            {/* Create User */}
+            <form
+              onSubmit={handleCreateUser}
+              className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+            >
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Add Team User
+              </h2>
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-4">
+                <input
+                  type="text"
+                  value={newUserName}
+                  onChange={(e) => setNewUserName(e.target.value)}
+                  placeholder="Full Name"
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  required
+                />
+                <input
+                  type="email"
+                  value={newUserEmail}
+                  onChange={(e) => setNewUserEmail(e.target.value)}
+                  placeholder="Email Address"
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  required
+                />
+                <input
+                  type="password"
+                  minLength={6}
+                  value={newUserPassword}
+                  onChange={(e) => setNewUserPassword(e.target.value)}
+                  placeholder="Password (min 6 chars)"
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  required
+                />
+                <select
+                  value={newUserRole}
+                  onChange={(e) => setNewUserRole(e.target.value as "admin" | "agent")}
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                >
+                  <option value="agent">Agent</option>
+                  <option value="admin">Admin</option>
+                </select>
+              </div>
+              <button
+                type="submit"
+                disabled={creatingUser}
+                className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                {creatingUser ? "Creating..." : "Create User"}
+              </button>
+            </form>
+
+            {/* Users List */}
+            <div className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              <div className="border-b border-slate-200 px-5 py-3 dark:border-slate-800">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Team Users ({usersList.length})
+                </h2>
+              </div>
+              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                {usersList.map((u) => {
+                  const isEditingUser = editingUserId === u.id;
+                  const isConfirmingUserDelete = confirmDeleteUserId === u.id;
+                  const isSelf = currentUser?.id === u.id;
+
+                  return (
+                    <div
+                      key={u.id}
+                      className="flex flex-wrap items-center justify-between gap-3 px-5 py-3"
+                    >
+                      {isEditingUser ? (
+                        <div className="flex flex-1 flex-wrap items-center gap-2">
+                          <input
+                            type="text"
+                            value={editUserName}
+                            onChange={(e) => setEditUserName(e.target.value)}
+                            className="min-w-[140px] flex-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                          />
+                          <select
+                            value={editUserRole}
+                            onChange={(e) => setEditUserRole(e.target.value as "admin" | "agent")}
+                            className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                          >
+                            <option value="agent">Agent</option>
+                            <option value="admin">Admin</option>
+                          </select>
+                          <input
+                            type="password"
+                            value={editUserPassword}
+                            onChange={(e) => setEditUserPassword(e.target.value)}
+                            placeholder="New password (optional)"
+                            className="min-w-[150px] rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                          />
+                          <button
+                            type="button"
+                            disabled={savingUser || !editUserName.trim()}
+                            onClick={() => handleSaveUser(u.id)}
+                            className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                          >
+                            {savingUser ? "Saving..." : "Save"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingUserId(null)}
+                            className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="flex items-center gap-2.5">
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                                  {u.name}
+                                </span>
+                                <span
+                                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                    u.role === "admin"
+                                      ? "bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300"
+                                      : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+                                  }`}
+                                >
+                                  {u.role === "admin" && <Shield className="h-2.5 w-2.5" />}
+                                  {u.role}
+                                </span>
+                                {isSelf && (
+                                  <span className="text-[10px] text-slate-400">(You)</span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                {u.email}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => startEditUser(u)}
+                              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                            >
+                              <Pencil className="h-3 w-3" />
+                              Edit
+                            </button>
+
+                            {!isSelf &&
+                              (isConfirmingUserDelete ? (
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    disabled={deletingUserId === u.id}
+                                    onClick={() => handleDeleteUser(u.id)}
+                                    className="rounded-md bg-red-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                                  >
+                                    {deletingUserId === u.id ? "Deleting..." : "Confirm"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteUserId(null)}
+                                    className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteUserId(u.id)}
+                                  className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:bg-slate-800 dark:text-red-400 dark:hover:bg-red-950/40"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                  Delete
+                                </button>
+                              ))}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         )}

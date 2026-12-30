@@ -1,5 +1,7 @@
+import { redirect } from "next/navigation";
 import { db, bootstrapDatabase, conversations, tags, websites } from "@support/db";
 import { asc, desc } from "drizzle-orm";
+import { getCurrentUser } from "@/lib/auth";
 import {
   UnifiedInbox,
   type InboxConversation,
@@ -98,6 +100,15 @@ const DEMO_CONVERSATIONS: InboxConversation[] = [
 ];
 
 export default async function HomePage() {
+  if (process.env.DATABASE_URL) {
+    await bootstrapDatabase();
+  }
+
+  const currentUser = await getCurrentUser();
+  if (!currentUser) {
+    redirect("/login");
+  }
+
   let siteRows: InboxWebsite[] = DEMO_WEBSITES;
   let convRows: InboxConversation[] = DEMO_CONVERSATIONS;
   let availableTags: Array<{ id: string; name: string; color: string }> = [
@@ -109,10 +120,6 @@ export default async function HomePage() {
   let usingDemoData = true;
 
   try {
-    if (process.env.DATABASE_URL) {
-      await bootstrapDatabase();
-    }
-
     const dbTags = await db.select().from(tags).orderBy(asc(tags.name));
     if (dbTags.length > 0) {
       availableTags = dbTags.map((t) => ({ id: t.id, name: t.name, color: t.color }));
@@ -198,6 +205,7 @@ export default async function HomePage() {
       initialConversations={convRows}
       websites={siteRows}
       initialAvailableTags={availableTags}
+      currentUser={currentUser}
       usingDemoData={usingDemoData}
     />
   );

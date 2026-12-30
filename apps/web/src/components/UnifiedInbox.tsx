@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   Bot,
@@ -10,6 +11,7 @@ import {
   Clock,
   Globe,
   Inbox,
+  LogOut,
   Mail,
   MessageSquare,
   Plus,
@@ -99,6 +101,7 @@ interface UnifiedInboxProps {
   initialConversations: InboxConversation[];
   websites: InboxWebsite[];
   initialAvailableTags?: Array<{ id: string; name: string; color: string }>;
+  currentUser?: { id: string; name: string; email: string; role: "admin" | "agent" };
   usingDemoData: boolean;
 }
 
@@ -106,8 +109,10 @@ export function UnifiedInbox({
   initialConversations,
   websites,
   initialAvailableTags = [],
+  currentUser,
   usingDemoData,
 }: UnifiedInboxProps) {
+  const router = useRouter();
   const [conversations, setConversations] = useState<InboxConversation[]>(initialConversations);
   const [availableTags, setAvailableTags] =
     useState<Array<{ id: string; name: string; color: string }>>(initialAvailableTags);
@@ -694,6 +699,11 @@ export function UnifiedInbox({
         </div>
 
         <div className="flex items-center gap-2.5">
+          {currentUser && (
+            <span className="hidden text-xs font-medium text-slate-600 dark:text-slate-300 sm:inline">
+              {currentUser.name}
+            </span>
+          )}
           <Link
             href="/websites"
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
@@ -703,6 +713,20 @@ export function UnifiedInbox({
           </Link>
 
           <ThemeToggle />
+
+          <button
+            type="button"
+            onClick={async () => {
+              await fetch("/api/auth/logout", { method: "POST" });
+              router.push("/login");
+              router.refresh();
+            }}
+            title="Sign out"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            <LogOut className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
+            <span className="hidden sm:inline">Sign Out</span>
+          </button>
         </div>
       </header>
 
