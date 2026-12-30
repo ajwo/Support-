@@ -32,6 +32,7 @@ export default async function WebsitesPage() {
   const tagRows = await db
     .select({
       id: tags.id,
+      websiteId: tags.websiteId,
       name: tags.name,
       color: tags.color,
       usageCount: count(conversationTags.conversationId),
@@ -82,6 +83,7 @@ export default async function WebsitesPage() {
       initialWebsites={rows}
       initialTags={tagRows.map((t) => ({
         id: t.id,
+        websiteId: t.websiteId,
         name: t.name,
         color: t.color,
         usageCount: Number(t.usageCount),

@@ -158,7 +158,7 @@ export interface InboxCannedResponse {
 interface UnifiedInboxProps {
   initialConversations: InboxConversation[];
   websites: InboxWebsite[];
-  initialAvailableTags?: Array<{ id: string; name: string; color: string }>;
+  initialAvailableTags?: Array<{ id: string; name: string; color: string; websiteId?: string | null }>;
   agents?: Array<{ id: string; name: string }>;
   initialCannedResponses?: InboxCannedResponse[];
   currentUser?: {
@@ -184,7 +184,9 @@ export function UnifiedInbox({
   const router = useRouter();
   const [conversations, setConversations] = useState<InboxConversation[]>(initialConversations);
   const [availableTags, setAvailableTags] =
-    useState<Array<{ id: string; name: string; color: string }>>(initialAvailableTags);
+    useState<Array<{ id: string; name: string; color: string; websiteId?: string | null }>>(
+      initialAvailableTags
+    );
   const [cannedResponses, setCannedResponses] =
     useState<InboxCannedResponse[]>(initialCannedResponses);
   const [selectedId, setSelectedId] = useState<string | null>(
@@ -3341,14 +3343,17 @@ export function UnifiedInbox({
                       const appliedNames = new Set(
                         active.tags.map((t) => t.name.toLowerCase())
                       );
-                      const matching = availableTags.filter(
+                      const scopedTags = availableTags.filter(
+                        (t) => !t.websiteId || t.websiteId === active.website.id
+                      );
+                      const matching = scopedTags.filter(
                         (t) =>
                           !appliedNames.has(t.name.toLowerCase()) &&
                           (q === "" || t.name.toLowerCase().includes(q))
                       );
                       const exactExists =
                         q !== "" &&
-                        availableTags.some((t) => t.name.toLowerCase() === q);
+                        scopedTags.some((t) => t.name.toLowerCase() === q);
 
                       if (matching.length === 0 && (q === "" || exactExists)) {
                         return null;

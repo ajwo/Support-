@@ -127,7 +127,8 @@ CREATE TABLE IF NOT EXISTS "messages" (
 
 CREATE TABLE IF NOT EXISTS "tags" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-  "name" text NOT NULL UNIQUE,
+  "website_id" uuid REFERENCES "public"."websites"("id") ON DELETE cascade,
+  "name" text NOT NULL,
   "color" text DEFAULT '#64748b' NOT NULL,
   "created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
@@ -165,6 +166,9 @@ CREATE TABLE IF NOT EXISTS "knowledge_articles" (
   "created_at" timestamp with time zone DEFAULT now() NOT NULL,
   "updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
+
+ALTER TABLE "tags" ADD COLUMN IF NOT EXISTS "website_id" uuid REFERENCES "public"."websites"("id") ON DELETE cascade;
+ALTER TABLE "tags" DROP CONSTRAINT IF EXISTS "tags_name_key";
 
 CREATE INDEX IF NOT EXISTS "contacts_email_idx" ON "contacts" USING btree ("email");
 CREATE INDEX IF NOT EXISTS "conversations_website_status_idx" ON "conversations" USING btree ("website_id","status");

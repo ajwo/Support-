@@ -202,7 +202,8 @@ export const messages = pgTable(
 
 export const tags = pgTable("tags", {
   id: uuid("id").defaultRandom().primaryKey(),
-  name: text("name").notNull().unique(),
+  websiteId: uuid("website_id").references(() => websites.id, { onDelete: "cascade" }), // null = all websites
+  name: text("name").notNull(),
   color: text("color").notNull().default("#64748b"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });

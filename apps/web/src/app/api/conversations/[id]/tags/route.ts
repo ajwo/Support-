@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db, conversationTags, tags } from "@support/db";
-import { and, eq, ilike } from "drizzle-orm";
+import { db, conversations, conversationTags, tags } from "@support/db";
+import { and, eq, ilike, isNull, or } from "drizzle-orm";
 
 export async function POST(
   req: NextRequest,
@@ -15,15 +15,33 @@ export async function POST(
       return NextResponse.json({ error: "Tag name is required" }, { status: 400 });
     }
 
-    let [tag] = await db
+    const [conv] = await db
+      .select({ websiteId: conversations.websiteId })
+      .from(conversations)
+      .where(eq(conversations.id, conversationId))
+      .limit(1);
+
+    const matchingTags = await db
       .select()
       .from(tags)
-      .where(ilike(tags.name, cleanName));
+      .where(
+        and(
+          ilike(tags.name, cleanName),
+          conv
+            ? or(eq(tags.websiteId, conv.websiteId), isNull(tags.websiteId))
+            : isNull(tags.websiteId)
+        )
+      );
+
+    let tag =
+      matchingTags.find((t) => conv && t.websiteId === conv.websiteId) ??
+      matchingTags[0];
 
     if (!tag) {
       [tag] = await db
         .insert(tags)
         .values({
+          websiteId: conv?.websiteId ?? null,
           name: cleanName,
           color: body.color?.trim() || "#64748b",
         })

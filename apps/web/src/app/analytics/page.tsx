@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
-import { Clock, Mail, MessageSquare, Users } from "lucide-react";
-import { db, conversations, messages, users, websites } from "@support/db";
-import { and, asc, desc, eq, gte, lte } from "drizzle-orm";
+import { Clock, Mail, MessageSquare, Tag, Users } from "lucide-react";
+import { db, conversations, conversationTags, messages, tags, users, websites } from "@support/db";
+import { and, asc, desc, eq, gte, inArray, lte } from "drizzle-orm";
 import { getCurrentUser } from "@/lib/auth";
 import { AppPageHeader } from "@/components/AppPageHeader";
 import { AnalyticsDateFilter } from "@/components/AnalyticsDateFilter";
@@ -161,7 +161,7 @@ function resolveDateRange(
 export default async function AnalyticsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ range?: string; from?: string; to?: string }>;
+  searchParams: Promise<{ range?: string; from?: string; to?: string; websiteId?: string }>;
 }) {
   const currentUser = await getCurrentUser();
   if (!currentUser) {
@@ -170,25 +170,21 @@ export default async function AnalyticsPage({
 
   const sp = await searchParams;
   const resolved = resolveDateRange(sp.range, sp.from, sp.to);
+  const selectedWebsiteId = sp.websiteId?.trim() || "";
 
-  const convWhere =
-    resolved.start && resolved.end
-      ? and(
-          gte(conversations.createdAt, resolved.start),
-          lte(conversations.createdAt, resolved.end)
-        )
-      : undefined;
+  const convFilters = [];
+  if (resolved.start && resolved.end) {
+    convFilters.push(
+      gte(conversations.createdAt, resolved.start),
+      lte(conversations.createdAt, resolved.end)
+    );
+  }
+  if (selectedWebsiteId) {
+    convFilters.push(eq(conversations.websiteId, selectedWebsiteId));
+  }
+  const convWhere = convFilters.length > 0 ? and(...convFilters) : undefined;
 
-  const msgWhere =
-    resolved.start && resolved.end
-      ? and(
-          eq(messages.senderType, "agent"),
-          gte(messages.createdAt, resolved.start),
-          lte(messages.createdAt, resolved.end)
-        )
-      : eq(messages.senderType, "agent");
-
-  const [allConvs, allSites, allUsers, agentMsgs] = await Promise.all([
+  const [allConvs, allSites, allUsers] = await Promise.all([
     db
       .select()
       .from(conversations)
@@ -198,11 +194,63 @@ export default async function AnalyticsPage({
     db
       .select({ id: users.id, name: users.name, chatName: users.chatName })
       .from(users),
-    db
-      .select({ senderId: messages.senderId })
-      .from(messages)
-      .where(msgWhere),
   ]);
+
+  const convIds = allConvs.map((c) => c.id);
+
+  const msgFilters = [eq(messages.senderType, "agent")];
+  if (resolved.start && resolved.end) {
+    msgFilters.push(
+      gte(messages.createdAt, resolved.start),
+      lte(messages.createdAt, resolved.end)
+    );
+  }
+  if (selectedWebsiteId && convIds.length > 0) {
+    msgFilters.push(inArray(messages.conversationId, convIds));
+  }
+
+  const [agentMsgs, convTagRows] = await Promise.all([
+    selectedWebsiteId && convIds.length === 0
+      ? Promise.resolve([])
+      : db
+          .select({ senderId: messages.senderId })
+          .from(messages)
+          .where(and(...msgFilters)),
+    convIds.length === 0
+      ? Promise.resolve([])
+      : db
+          .select({
+            tagId: tags.id,
+            tagName: tags.name,
+            tagColor: tags.color,
+            tagWebsiteId: tags.websiteId,
+          })
+          .from(conversationTags)
+          .innerJoin(tags, eq(conversationTags.tagId, tags.id))
+          .where(inArray(conversationTags.conversationId, convIds)),
+  ]);
+
+  const tagCountsMap = new Map<
+    string,
+    { id: string; name: string; color: string; websiteId: string | null; count: number }
+  >();
+  for (const row of convTagRows) {
+    const existing = tagCountsMap.get(row.tagId);
+    if (existing) {
+      existing.count += 1;
+    } else {
+      tagCountsMap.set(row.tagId, {
+        id: row.tagId,
+        name: row.tagName,
+        color: row.tagColor,
+        websiteId: row.tagWebsiteId,
+        count: 1,
+      });
+    }
+  }
+  const tagBreakdown = Array.from(tagCountsMap.values()).sort(
+    (a, b) => b.count - a.count || a.name.localeCompare(b.name)
+  );
 
   const total = allConvs.length;
   const openCount = allConvs.filter((c) => c.status === "open").length;
@@ -352,6 +400,8 @@ export default async function AnalyticsPage({
           range={resolved.range}
           from={resolved.fromStr}
           to={resolved.toStr}
+          websites={allSites.map((s) => ({ id: s.id, name: s.name }))}
+          websiteId={selectedWebsiteId}
         />
 
         {/* Top KPI Cards */}
@@ -467,26 +517,76 @@ export default async function AnalyticsPage({
           </div>
         </div>
 
-        {/* Website Breakdown + Agent Leaderboard */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {/* Website Breakdown + Tags Breakdown + Agent Leaderboard */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <h2 className="mb-4 text-sm font-semibold">Tickets by Website</h2>
             <div className="space-y-3">
-              {allSites.map((s) => {
-                const count = siteCounts.get(s.id) ?? 0;
-                const pct = total > 0 ? Math.round((count / total) * 100) : 0;
-                return (
-                  <div key={s.id}>
-                    <div className="mb-1 flex items-center justify-between text-xs">
-                      <span className="flex items-center gap-2 font-medium">
-                        <span
-                          className="h-2.5 w-2.5 rounded-full"
-                          style={{ backgroundColor: s.labelColor || "#475569" }}
+              {allSites
+                .filter((s) => !selectedWebsiteId || s.id === selectedWebsiteId)
+                .map((s) => {
+                  const count = siteCounts.get(s.id) ?? 0;
+                  const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+                  return (
+                    <div key={s.id}>
+                      <div className="mb-1 flex items-center justify-between text-xs">
+                        <span className="flex items-center gap-2 font-medium">
+                          <span
+                            className="h-2.5 w-2.5 rounded-full"
+                            style={{ backgroundColor: s.labelColor || "#475569" }}
+                          />
+                          {s.name}
+                        </span>
+                        <span className="text-slate-500 dark:text-slate-400">
+                          {count} ({pct}%)
+                        </span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                        <div
+                          className="h-full rounded-full"
+                          style={{
+                            width: `${pct}%`,
+                            backgroundColor: s.labelColor || "#2563eb",
+                          }}
                         />
-                        {s.name}
+                      </div>
+                    </div>
+                  );
+                })}
+              {allSites.length === 0 && (
+                <p className="text-xs text-slate-500">No websites configured yet.</p>
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold">
+              <Tag className="h-4 w-4 text-blue-500" />
+              Tags Applied
+            </h2>
+            <div className="space-y-3">
+              {tagBreakdown.map((t) => {
+                const pct = total > 0 ? Math.round((t.count / total) * 100) : 0;
+                const tagSite = t.websiteId
+                  ? allSites.find((s) => s.id === t.websiteId)
+                  : null;
+                return (
+                  <div key={t.id}>
+                    <div className="mb-1 flex items-center justify-between gap-2 text-xs">
+                      <span className="flex min-w-0 items-center gap-2 font-medium">
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: t.color || "#64748b" }}
+                        />
+                        <span className="truncate">{t.name}</span>
+                        {tagSite && !selectedWebsiteId && (
+                          <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                            {tagSite.labelName || tagSite.name}
+                          </span>
+                        )}
                       </span>
-                      <span className="text-slate-500 dark:text-slate-400">
-                        {count} ({pct}%)
+                      <span className="shrink-0 text-slate-500 dark:text-slate-400">
+                        {t.count} ({pct}%)
                       </span>
                     </div>
                     <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
@@ -494,15 +594,17 @@ export default async function AnalyticsPage({
                         className="h-full rounded-full"
                         style={{
                           width: `${pct}%`,
-                          backgroundColor: s.labelColor || "#2563eb",
+                          backgroundColor: t.color || "#64748b",
                         }}
                       />
                     </div>
                   </div>
                 );
               })}
-              {allSites.length === 0 && (
-                <p className="text-xs text-slate-500">No websites configured yet.</p>
+              {tagBreakdown.length === 0 && (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  No tags applied in this period.
+                </p>
               )}
             </div>
           </div>

@@ -60,6 +60,7 @@ export interface WebsiteRow {
 
 export interface TagRow {
   id: string;
+  websiteId?: string | null;
   name: string;
   color: string;
   usageCount: number;
@@ -152,12 +153,14 @@ export function WebsitesManager({
   const [tags, setTags] = useState<TagRow[]>(initialTags);
   const [newTagName, setNewTagName] = useState("");
   const [newTagColor, setNewTagColor] = useState("#2563eb");
+  const [newTagWebsiteId, setNewTagWebsiteId] = useState("");
   const [tagError, setTagError] = useState<string | null>(null);
   const [creatingTag, setCreatingTag] = useState(false);
 
   const [editingTagId, setEditingTagId] = useState<string | null>(null);
   const [editTagName, setEditTagName] = useState("");
   const [editTagColor, setEditTagColor] = useState("#64748b");
+  const [editTagWebsiteId, setEditTagWebsiteId] = useState("");
   const [savingTag, setSavingTag] = useState(false);
 
   const [confirmDeleteTagId, setConfirmDeleteTagId] = useState<string | null>(null);
@@ -582,7 +585,11 @@ export function WebsitesManager({
       const res = await fetch("/api/tags", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: newTagName.trim(), color: newTagColor }),
+        body: JSON.stringify({
+          name: newTagName.trim(),
+          color: newTagColor,
+          websiteId: newTagWebsiteId || null,
+        }),
       });
       const data = (await res.json()) as { tag?: TagRow; error?: string };
       if (!res.ok) {
@@ -592,6 +599,7 @@ export function WebsitesManager({
           [...prev, data.tag!].sort((a, b) => a.name.localeCompare(b.name))
         );
         setNewTagName("");
+        setNewTagWebsiteId("");
       }
     } finally {
       setCreatingTag(false);
@@ -602,6 +610,7 @@ export function WebsitesManager({
     setEditingTagId(tag.id);
     setEditTagName(tag.name);
     setEditTagColor(tag.color);
+    setEditTagWebsiteId(tag.websiteId ?? "");
     setTagError(null);
   }
 
@@ -613,10 +622,14 @@ export function WebsitesManager({
       const res = await fetch(`/api/tags/${tagId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: editTagName.trim(), color: editTagColor }),
+        body: JSON.stringify({
+          name: editTagName.trim(),
+          color: editTagColor,
+          websiteId: editTagWebsiteId || null,
+        }),
       });
       const data = (await res.json()) as {
-        tag?: { id: string; name: string; color: string };
+        tag?: { id: string; websiteId?: string | null; name: string; color: string };
         error?: string;
       };
       if (!res.ok) {
@@ -626,7 +639,12 @@ export function WebsitesManager({
           prev
             .map((t) =>
               t.id === tagId
-                ? { ...t, name: data.tag!.name, color: data.tag!.color }
+                ? {
+                    ...t,
+                    websiteId: data.tag!.websiteId ?? null,
+                    name: data.tag!.name,
+                    color: data.tag!.color,
+                  }
                 : t
             )
             .sort((a, b) => a.name.localeCompare(b.name))
@@ -1378,26 +1396,40 @@ export function WebsitesManager({
                   <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                     Add labels to categorize customers and tickets.
                   </p>
-                  <div className="mt-3 flex flex-wrap items-center gap-2.5">
-                    <input
-                      type="text"
-                      value={newTagName}
-                      onChange={(e) => setNewTagName(e.target.value)}
-                      placeholder="Tag name (e.g. Premium, Billing)"
-                      className="min-w-[160px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                      required
-                    />
-                    <div className="flex items-center gap-1.5">
+                  <div className="mt-3 space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-2.5">
                       <input
-                        type="color"
-                        value={newTagColor}
-                        onChange={(e) => setNewTagColor(e.target.value)}
-                        className="h-9 w-9 cursor-pointer rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-800"
+                        type="text"
+                        value={newTagName}
+                        onChange={(e) => setNewTagName(e.target.value)}
+                        placeholder="Tag name (e.g. Premium, Billing)"
+                        className="min-w-[160px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                        required
                       />
-                      <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                        {newTagColor}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="color"
+                          value={newTagColor}
+                          onChange={(e) => setNewTagColor(e.target.value)}
+                          className="h-9 w-9 cursor-pointer rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-800"
+                        />
+                        <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                          {newTagColor}
+                        </span>
+                      </div>
                     </div>
+                    <select
+                      value={newTagWebsiteId}
+                      onChange={(e) => setNewTagWebsiteId(e.target.value)}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    >
+                      <option value="">All Websites (Global)</option>
+                      {websites.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
                 <div className="mt-3 flex justify-end">
@@ -1491,55 +1523,83 @@ export function WebsitesManager({
                     const isEditingTag = editingTagId === tag.id;
                     const isConfirmingTagDelete = confirmDeleteTagId === tag.id;
 
-                    return (
-                      <div
-                        key={tag.id}
-                        className="flex flex-wrap items-center justify-between gap-3 px-5 py-3"
-                      >
-                        {isEditingTag ? (
-                          <div className="flex flex-1 flex-wrap items-center gap-2">
-                            <input
-                              type="color"
-                              value={editTagColor}
-                              onChange={(e) => setEditTagColor(e.target.value)}
-                              className="h-8 w-9 cursor-pointer rounded border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-800"
-                            />
-                            <input
-                              type="text"
-                              value={editTagName}
-                              onChange={(e) => setEditTagName(e.target.value)}
-                              className="min-w-[180px] flex-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                            />
-                            <button
-                              type="button"
-                              disabled={savingTag || !editTagName.trim()}
-                              onClick={() => handleSaveTag(tag.id)}
-                              className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-                            >
-                              {savingTag ? "Saving..." : "Save"}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEditingTagId(null)}
-                              className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        ) : (
-                          <>
-                            <div className="flex items-center gap-2.5">
-                              <span
-                                className="h-3 w-3 rounded-full"
-                                style={{ backgroundColor: tag.color || "#64748b" }}
+                      const tagSite = tag.websiteId
+                        ? websites.find((w) => w.id === tag.websiteId)
+                        : null;
+
+                      return (
+                        <div
+                          key={tag.id}
+                          className="flex flex-wrap items-center justify-between gap-3 px-5 py-3"
+                        >
+                          {isEditingTag ? (
+                            <div className="flex flex-1 flex-wrap items-center gap-2">
+                              <input
+                                type="color"
+                                value={editTagColor}
+                                onChange={(e) => setEditTagColor(e.target.value)}
+                                className="h-8 w-9 cursor-pointer rounded border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-800"
                               />
-                              <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                                {tag.name}
-                              </span>
-                              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-400">
-                                {tag.usageCount} {tag.usageCount === 1 ? "ticket" : "tickets"}
-                              </span>
+                              <input
+                                type="text"
+                                value={editTagName}
+                                onChange={(e) => setEditTagName(e.target.value)}
+                                className="min-w-[160px] flex-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                              />
+                              <select
+                                value={editTagWebsiteId}
+                                onChange={(e) => setEditTagWebsiteId(e.target.value)}
+                                className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                              >
+                                <option value="">All Websites (Global)</option>
+                                {websites.map((w) => (
+                                  <option key={w.id} value={w.id}>
+                                    {w.name}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                disabled={savingTag || !editTagName.trim()}
+                                onClick={() => handleSaveTag(tag.id)}
+                                className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                              >
+                                {savingTag ? "Saving..." : "Save"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingTagId(null)}
+                                className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                              >
+                                Cancel
+                              </button>
                             </div>
+                          ) : (
+                            <>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span
+                                  className="h-3 w-3 rounded-full"
+                                  style={{ backgroundColor: tag.color || "#64748b" }}
+                                />
+                                <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                                  {tag.name}
+                                </span>
+                                {tagSite ? (
+                                  <span
+                                    className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-white"
+                                    style={{ backgroundColor: tagSite.labelColor || "#475569" }}
+                                  >
+                                    {tagSite.labelName || tagSite.name}
+                                  </span>
+                                ) : (
+                                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                                    All Websites
+                                  </span>
+                                )}
+                                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                                  {tag.usageCount} {tag.usageCount === 1 ? "ticket" : "tickets"}
+                                </span>
+                              </div>
 
                             <div className="flex items-center gap-2">
                               <button
