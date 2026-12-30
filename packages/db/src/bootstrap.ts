@@ -30,12 +30,17 @@ CREATE TABLE IF NOT EXISTS "websites" (
   "domain" text NOT NULL,
   "site_key" text NOT NULL UNIQUE,
   "support_email" text NOT NULL,
+  "label_name" text,
+  "label_color" text DEFAULT '#475569' NOT NULL,
   "email_provider_override" text,
   "widget_theme" jsonb DEFAULT '{"primaryColor":"#2563eb","accentColor":"#1d4ed8","position":"bottom-right","greeting":"Hi there! How can we help you today?","offlineMessage":"We''re currently offline. Leave your email and we''ll reply shortly."}'::jsonb NOT NULL,
   "ai_config" jsonb DEFAULT '{"enabled":true,"personaName":"Support Assistant","systemInstructions":"Be helpful, concise, and escalate to a human agent if unsure.","maxTurnsBeforeHandoff":5,"autoReplyEmail":false}'::jsonb NOT NULL,
   "created_at" timestamp with time zone DEFAULT now() NOT NULL,
   "updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
+
+ALTER TABLE "websites" ADD COLUMN IF NOT EXISTS "label_name" text;
+ALTER TABLE "websites" ADD COLUMN IF NOT EXISTS "label_color" text DEFAULT '#475569' NOT NULL;
 
 CREATE TABLE IF NOT EXISTS "users" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,

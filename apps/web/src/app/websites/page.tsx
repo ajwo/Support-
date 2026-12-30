@@ -12,6 +12,8 @@ export default async function WebsitesPage() {
       domain: websites.domain,
       siteKey: websites.siteKey,
       supportEmail: websites.supportEmail,
+      labelName: websites.labelName,
+      labelColor: websites.labelColor,
       widgetTheme: websites.widgetTheme,
     })
     .from(websites)

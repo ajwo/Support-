@@ -25,6 +25,8 @@ export interface InboxWebsite {
   name: string;
   domain: string;
   supportEmail: string;
+  labelName?: string | null;
+  labelColor?: string;
 }
 
 export interface InboxMessage {
@@ -71,7 +73,8 @@ export function UnifiedInbox({
   const [selectedId, setSelectedId] = useState<string | null>(
     initialConversations[0]?.id ?? null
   );
-  const [view, setView] = useState<"all" | "unassigned" | "chat" | "email" | "resolved">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "open" | "pending" | "closed">("open");
+  const [channelFilter, setChannelFilter] = useState<"all" | "email" | "web_chat">("all");
   const [websiteFilter, setWebsiteFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [replyText, setReplyText] = useState("");
@@ -234,19 +237,20 @@ export function UnifiedInbox({
   const filtered = useMemo(() => {
     return conversations.filter((c) => {
       if (websiteFilter !== "all" && c.website.id !== websiteFilter) return false;
-      if (view === "unassigned" && c.assignedAgent !== null) return false;
-      if (view === "chat" && c.channel !== "web_chat") return false;
-      if (view === "email" && c.channel !== "email") return false;
-      if (view === "resolved" && c.status !== "resolved" && c.status !== "closed") return false;
-      if (view !== "resolved" && (c.status === "resolved" || c.status === "closed")) return false;
+      if (statusFilter === "open" && c.status !== "open") return false;
+      if (statusFilter === "pending" && c.status !== "pending") return false;
+      if (statusFilter === "closed" && c.status !== "closed" && c.status !== "resolved") {
+        return false;
+      }
+      if (channelFilter !== "all" && c.channel !== channelFilter) return false;
       if (search.trim()) {
         const q = search.toLowerCase();
-        const hay = `${c.subject ?? ""} ${c.contact.name ?? ""} ${c.contact.email ?? ""} ${c.website.name}`.toLowerCase();
+        const hay = `${c.subject ?? ""} ${c.contact.name ?? ""} ${c.contact.email ?? ""} ${c.website.name} ${c.website.labelName ?? ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [conversations, websiteFilter, view, search]);
+  }, [conversations, websiteFilter, statusFilter, channelFilter, search]);
 
   const active = useMemo(
     () => conversations.find((c) => c.id === selectedId) ?? filtered[0] ?? null,
@@ -314,9 +318,8 @@ export function UnifiedInbox({
     setSending(false);
   }
 
-  async function handleResolveToggle() {
+  async function handleStatusChange(nextStatus: InboxConversation["status"]) {
     if (!active) return;
-    const nextStatus = active.status === "resolved" ? "open" : "resolved";
     setConversations((prev) =>
       prev.map((c) => (c.id === active.id ? { ...c, status: nextStatus } : c))
     );
@@ -421,32 +424,56 @@ export function UnifiedInbox({
           style={{ width: `${leftWidth}px` }}
           className="flex shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
         >
+          {/* Top-level Status Filters: All, Open, Pending, Closed */}
           <div className="flex gap-1 border-b border-slate-200 p-2 text-xs dark:border-slate-800">
             {(
               [
-                { id: "all", label: "Open", icon: Inbox },
-                { id: "unassigned", label: "Unassigned", icon: Clock },
-                { id: "chat", label: "Chat", icon: MessageSquare },
-                { id: "email", label: "Email", icon: Mail },
-                { id: "resolved", label: "Resolved", icon: CheckCircle2 },
+                { id: "all", label: "All", icon: Inbox },
+                { id: "open", label: "Open", icon: MessageSquare },
+                { id: "pending", label: "Pending", icon: Clock },
+                { id: "closed", label: "Closed", icon: CheckCircle2 },
               ] as const
             ).map((tab) => {
               const Icon = tab.icon;
               return (
                 <button
                   key={tab.id}
-                  onClick={() => setView(tab.id)}
+                  onClick={() => setStatusFilter(tab.id)}
                   className={`flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1.5 font-medium transition ${
-                    view === tab.id
+                    statusFilter === tab.id
                       ? "bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300"
                       : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">{tab.label}</span>
+                  <span>{tab.label}</span>
                 </button>
               );
             })}
+          </div>
+
+          {/* Sub-filter by Channel: All, Email, Chat */}
+          <div className="flex items-center gap-1 border-b border-slate-200 bg-slate-50/70 px-2 py-1.5 text-[11px] dark:border-slate-800 dark:bg-slate-900/60">
+            <span className="mr-1 font-medium text-slate-400">Channel:</span>
+            {(
+              [
+                { id: "all", label: "All" },
+                { id: "email", label: "Email" },
+                { id: "web_chat", label: "Chat" },
+              ] as const
+            ).map((ch) => (
+              <button
+                key={ch.id}
+                onClick={() => setChannelFilter(ch.id)}
+                className={`rounded px-2 py-0.5 font-medium transition ${
+                  channelFilter === ch.id
+                    ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                    : "text-slate-600 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-800"
+                }`}
+              >
+                {ch.label}
+              </button>
+            ))}
           </div>
 
           <div className="border-b border-slate-200 p-2 dark:border-slate-800">
@@ -515,8 +542,11 @@ export function UnifiedInbox({
                         )}
                         {conv.channel === "web_chat" ? "Chat" : "Email"}
                       </span>
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                        {conv.website.name}
+                      <span
+                        className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-white"
+                        style={{ backgroundColor: conv.website.labelColor || "#475569" }}
+                      >
+                        {conv.website.labelName || conv.website.name}
                       </span>
                       {conv.aiActive && (
                         <span className="inline-flex items-center gap-0.5 rounded bg-purple-50 px-1.5 py-0.5 text-[10px] font-medium text-purple-700 dark:bg-purple-950/60 dark:text-purple-300">
@@ -562,17 +592,19 @@ export function UnifiedInbox({
                   </p>
                 </div>
 
-                <button
-                  onClick={handleResolveToggle}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                    active.status === "resolved"
-                      ? "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                      : "bg-emerald-600 text-white hover:bg-emerald-700"
-                  }`}
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  {active.status === "resolved" ? "Reopen Ticket" : "Resolve"}
-                </button>
+                <div className="flex items-center gap-2">
+                  <select
+                    value={active.status === "resolved" ? "closed" : active.status}
+                    onChange={(e) =>
+                      handleStatusChange(e.target.value as InboxConversation["status"])
+                    }
+                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  >
+                    <option value="open">Open</option>
+                    <option value="pending">Pending</option>
+                    <option value="closed">Closed</option>
+                  </select>
+                </div>
               </div>
 
               {/* Messages */}

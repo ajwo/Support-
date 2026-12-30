@@ -12,6 +12,8 @@ export async function PATCH(
       name?: string;
       domain?: string;
       supportEmail?: string;
+      labelName?: string | null;
+      labelColor?: string;
       widgetTheme?: Partial<WidgetTheme>;
     };
 
@@ -29,12 +31,19 @@ export async function PATCH(
       ...(body.widgetTheme ?? {}),
     };
 
+    const nextLabelName =
+      body.labelName === undefined
+        ? existing.labelName
+        : body.labelName?.trim() || null;
+
     const [updated] = await db
       .update(websites)
       .set({
         name: body.name?.trim() || existing.name,
         domain: body.domain?.trim() || existing.domain,
         supportEmail: body.supportEmail?.trim() || existing.supportEmail,
+        labelName: nextLabelName,
+        labelColor: body.labelColor?.trim() || existing.labelColor,
         widgetTheme: mergedTheme,
         updatedAt: new Date(),
       })

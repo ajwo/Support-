@@ -114,6 +114,8 @@ export default async function HomePage() {
         name: s.name,
         domain: s.domain,
         supportEmail: s.supportEmail,
+        labelName: s.labelName,
+        labelColor: s.labelColor,
       }));
 
       const dbConvs = await db.query.conversations.findMany({
@@ -142,6 +144,8 @@ export default async function HomePage() {
           name: c.website.name,
           domain: c.website.domain,
           supportEmail: c.website.supportEmail,
+          labelName: c.website.labelName,
+          labelColor: c.website.labelColor,
         },
         contact: {
           id: c.contact.id,

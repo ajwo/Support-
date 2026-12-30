@@ -28,6 +28,8 @@ export interface WebsiteRow {
   domain: string;
   siteKey: string;
   supportEmail: string;
+  labelName: string | null;
+  labelColor: string;
   widgetTheme: WidgetThemeConfig;
 }
 
@@ -42,6 +44,8 @@ export function WebsitesManager({ initialWebsites }: { initialWebsites: WebsiteR
   // Customization state
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftTheme, setDraftTheme] = useState<WidgetThemeConfig | null>(null);
+  const [draftLabelName, setDraftLabelName] = useState("");
+  const [draftLabelColor, setDraftLabelColor] = useState("#475569");
   const [savingTheme, setSavingTheme] = useState(false);
   const [savedThemeId, setSavedThemeId] = useState<string | null>(null);
 
@@ -83,6 +87,8 @@ export function WebsitesManager({ initialWebsites }: { initialWebsites: WebsiteR
     }
     setEditingId(site.id);
     setDraftTheme({ ...site.widgetTheme });
+    setDraftLabelName(site.labelName ?? "");
+    setDraftLabelColor(site.labelColor || "#475569");
   }
 
   async function handleSaveTheme(siteId: string) {
@@ -92,7 +98,11 @@ export function WebsitesManager({ initialWebsites }: { initialWebsites: WebsiteR
       const res = await fetch(`/api/websites/${siteId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ widgetTheme: draftTheme }),
+        body: JSON.stringify({
+          labelName: draftLabelName.trim() || null,
+          labelColor: draftLabelColor,
+          widgetTheme: draftTheme,
+        }),
       });
       if (res.ok) {
         const data = (await res.json()) as { website: WebsiteRow };
@@ -229,9 +239,17 @@ export function WebsitesManager({ initialWebsites }: { initialWebsites: WebsiteR
                         <Globe className="h-4 w-4" />
                       </div>
                       <div>
-                        <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                          {w.name}
-                        </h3>
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            {w.name}
+                          </h3>
+                          <span
+                            className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-white"
+                            style={{ backgroundColor: w.labelColor || "#475569" }}
+                          >
+                            {w.labelName || w.name}
+                          </span>
+                        </div>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
                           {w.domain} &middot; {w.supportEmail}
                         </p>
@@ -377,6 +395,46 @@ export function WebsitesManager({ initialWebsites }: { initialWebsites: WebsiteR
                           placeholder="Hi there! How can we help you today?"
                           className="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                         />
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-4 border-t border-slate-200 pt-3 dark:border-slate-700 sm:grid-cols-2">
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                            Inbox List Label Name
+                          </label>
+                          <input
+                            type="text"
+                            value={draftLabelName}
+                            onChange={(e) => setDraftLabelName(e.target.value)}
+                            placeholder={w.name}
+                            className="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                            Inbox List Label Color
+                          </label>
+                          <div className="mt-1 flex items-center gap-2">
+                            <input
+                              type="color"
+                              value={draftLabelColor}
+                              onChange={(e) => setDraftLabelColor(e.target.value)}
+                              className="h-8 w-10 cursor-pointer rounded border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900"
+                            />
+                            <input
+                              type="text"
+                              value={draftLabelColor}
+                              onChange={(e) => setDraftLabelColor(e.target.value)}
+                              className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-mono outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                            />
+                            <span
+                              className="shrink-0 rounded px-2 py-1 text-[10px] font-semibold text-white"
+                              style={{ backgroundColor: draftLabelColor }}
+                            >
+                              {draftLabelName.trim() || w.name}
+                            </span>
+                          </div>
+                        </div>
                       </div>
 
                       <div className="flex items-center gap-2">
