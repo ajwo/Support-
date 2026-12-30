@@ -1,5 +1,11 @@
 export type EmailProviderName = "resend" | "postmark";
 
+export interface OutboundAttachment {
+  filename: string;
+  contentBase64: string;
+  contentType?: string;
+}
+
 export interface OutboundEmailInput {
   from: string;
   to: string[];
@@ -10,6 +16,7 @@ export interface OutboundEmailInput {
   inReplyTo?: string;
   references?: string[];
   headers?: Record<string, string>;
+  attachments?: OutboundAttachment[];
 }
 
 export interface OutboundEmailResult {

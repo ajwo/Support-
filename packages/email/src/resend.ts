@@ -57,6 +57,11 @@ export class ResendTransport implements EmailTransport {
       text: input.text,
       html: input.html,
       headers,
+      attachments: input.attachments?.map((att) => ({
+        filename: att.filename,
+        content: Buffer.from(att.contentBase64, "base64"),
+        contentType: att.contentType,
+      })),
     });
 
     if (error || !data) {

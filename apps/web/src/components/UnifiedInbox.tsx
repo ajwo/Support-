@@ -11,6 +11,8 @@ import {
   CheckCircle2,
   ChevronDown,
   Clock,
+  Download,
+  FileText,
   Globe,
   Inbox,
   Italic,
@@ -22,6 +24,7 @@ import {
   Maximize2,
   MessageSquare,
   Minimize2,
+  Paperclip,
   Pencil,
   Plus,
   Search,
@@ -46,12 +49,21 @@ export interface InboxWebsite {
   labelColor?: string;
 }
 
+export interface InboxAttachment {
+  id: string;
+  filename: string;
+  contentType: string;
+  size: number;
+  url: string;
+}
+
 export interface InboxMessage {
   id: string;
   senderType: "contact" | "agent" | "ai" | "system";
   senderName?: string | null;
   bodyText: string;
   bodyHtml?: string | null;
+  attachments?: InboxAttachment[];
   isInternalNote: boolean;
   createdAt: string;
 }
@@ -146,7 +158,10 @@ export function UnifiedInbox({
   const [search, setSearch] = useState("");
   const [replyText, setReplyText] = useState("");
   const [replyHtml, setReplyHtml] = useState("");
+  const [replyAttachments, setReplyAttachments] = useState<InboxAttachment[]>([]);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const replyEditorRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [composerExpanded, setComposerExpanded] = useState(false);
   const [tagInput, setTagInput] = useState("");
   const [tagDropdownOpen, setTagDropdownOpen] = useState(false);
@@ -160,6 +175,9 @@ export function UnifiedInbox({
   const [sending, setSending] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
   const [typingByConv, setTypingByConv] = useState<Record<string, boolean>>({});
+  const [agentTypingByConv, setAgentTypingByConv] = useState<
+    Record<string, { agentId?: string; agentName: string; updatedAt: number }>
+  >({});
   const [lastViewedAtByConv, setLastViewedAtByConv] = useState<Record<string, string>>({});
   const [leftWidth, setLeftWidth] = useState(320);
   const [rightWidth, setRightWidth] = useState(288);
@@ -174,6 +192,61 @@ export function UnifiedInbox({
   const [composeError, setComposeError] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (Object.keys(agentTypingByConv).length === 0) return;
+    const timer = setInterval(() => {
+      const cutoff = Date.now() - 12000;
+      setAgentTypingByConv((prev) => {
+        let changed = false;
+        const next: typeof prev = {};
+        for (const [k, v] of Object.entries(prev)) {
+          if (v.updatedAt >= cutoff) {
+            next[k] = v;
+          } else {
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [agentTypingByConv]);
+
+  function handleFileSelect(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    setAttachmentError(null);
+    const maxBytes = 5 * 1024 * 1024;
+    const remainingSlots = 5 - replyAttachments.length;
+    if (remainingSlots <= 0) {
+      setAttachmentError("Maximum 5 attachments per reply.");
+      return;
+    }
+
+    const picked = Array.from(files).slice(0, remainingSlots);
+    for (const file of picked) {
+      if (file.size > maxBytes) {
+        setAttachmentError(`"${file.name}" exceeds the 5 MB limit.`);
+        continue;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = typeof reader.result === "string" ? reader.result : "";
+        if (!result) return;
+        setReplyAttachments((prev) => [
+          ...prev,
+          {
+            id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            filename: file.name,
+            contentType: file.type || "application/octet-stream",
+            size: file.size,
+            url: result,
+          },
+        ]);
+      };
+      reader.readAsDataURL(file);
+    }
+  }
 
   function syncEditorState() {
     const el = replyEditorRef.current;
@@ -368,13 +441,43 @@ export function UnifiedInbox({
               );
             });
             setTypingByConv((prev) => ({ ...prev, [convId]: false }));
-          } else if (
-            data.type === "typing" &&
-            data.conversationId &&
-            data.senderType === "contact"
-          ) {
+            if (msg.senderType === "agent") {
+              setAgentTypingByConv((prev) => {
+                if (!prev[convId]) return prev;
+                const next = { ...prev };
+                delete next[convId];
+                return next;
+              });
+            }
+          } else if (data.type === "typing" && data.conversationId) {
             const convId = data.conversationId;
-            setTypingByConv((prev) => ({ ...prev, [convId]: Boolean(data.isTyping) }));
+            if (data.senderType === "contact") {
+              setTypingByConv((prev) => ({ ...prev, [convId]: Boolean(data.isTyping) }));
+            } else if (data.senderType === "agent") {
+              const d = data as unknown as {
+                agentId?: string;
+                agentName?: string;
+                isTyping?: boolean;
+              };
+              if (!d.agentId || d.agentId !== currentUser?.id) {
+                setAgentTypingByConv((prev) => {
+                  if (d.isTyping) {
+                    return {
+                      ...prev,
+                      [convId]: {
+                        agentId: d.agentId,
+                        agentName: d.agentName || "Another agent",
+                        updatedAt: Date.now(),
+                      },
+                    };
+                  }
+                  if (!prev[convId]) return prev;
+                  const next = { ...prev };
+                  delete next[convId];
+                  return next;
+                });
+              }
+            }
           } else if (data.type === "conversation:updated" && data.conversationId && data.status) {
             const convId = data.conversationId;
             const status = data.status;
@@ -550,24 +653,31 @@ export function UnifiedInbox({
         conversationId: active.id,
         senderType: "agent",
         isTyping,
+        agentId: currentUser?.id,
+        agentName: currentUser ? currentUser.chatName || currentUser.name : "Another agent",
       })
     );
   }
 
   async function handleSend(e: React.FormEvent) {
     e.preventDefault();
-    if (!active || !replyText.trim() || sending) return;
+    if (!active || (!replyText.trim() && replyAttachments.length === 0) || sending) return;
     setSending(true);
     sendTypingSignal(false);
 
     const cleanHtml = replyHtml.trim() ? sanitizeRichHtml(replyHtml) : null;
+    const sentAttachments = [...replyAttachments];
+    const finalBodyText =
+      replyText.trim() ||
+      `Sent attachment: ${sentAttachments.map((a) => a.filename).join(", ")}`;
 
     const optimisticMsg: InboxMessage = {
       id: `temp-${Date.now()}`,
       senderType: "agent",
       senderName: currentUser ? currentUser.chatName || currentUser.name : "Agent",
-      bodyText: replyText.trim(),
+      bodyText: finalBodyText,
       bodyHtml: cleanHtml,
+      attachments: sentAttachments,
       isInternalNote,
       createdAt: new Date().toISOString(),
     };
@@ -585,6 +695,8 @@ export function UnifiedInbox({
     );
     setReplyText("");
     setReplyHtml("");
+    setReplyAttachments([]);
+    setAttachmentError(null);
     if (replyEditorRef.current) {
       replyEditorRef.current.innerHTML = "";
     }
@@ -597,6 +709,7 @@ export function UnifiedInbox({
           body: JSON.stringify({
             bodyText: optimisticMsg.bodyText,
             bodyHtml: cleanHtml ?? undefined,
+            attachments: sentAttachments.length > 0 ? sentAttachments : undefined,
             isInternalNote,
           }),
         });
@@ -1180,6 +1293,11 @@ export function UnifiedInbox({
                             AI
                           </span>
                         )}
+                        {agentTypingByConv[conv.id] && (
+                          <span className="inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
+                            {agentTypingByConv[conv.id].agentName} replying...
+                          </span>
+                        )}
                       </div>
                       <span
                         suppressHydrationWarning
@@ -1304,6 +1422,40 @@ export function UnifiedInbox({
                         ) : (
                           <p className="whitespace-pre-wrap leading-relaxed">{msg.bodyText}</p>
                         )}
+                        {msg.attachments && msg.attachments.length > 0 && (
+                          <div className="mt-2 space-y-2">
+                            {msg.attachments.map((att) => {
+                              const isImg = att.contentType.startsWith("image/");
+                              return isImg ? (
+                                <a
+                                  key={att.id}
+                                  href={att.url}
+                                  download={att.filename}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="block overflow-hidden rounded-lg border border-black/10 dark:border-white/15"
+                                >
+                                  <img
+                                    src={att.url}
+                                    alt={att.filename}
+                                    className="max-h-56 w-auto max-w-full object-contain"
+                                  />
+                                </a>
+                              ) : (
+                                <a
+                                  key={att.id}
+                                  href={att.url}
+                                  download={att.filename}
+                                  className="inline-flex max-w-full items-center gap-2 rounded-lg border border-black/10 bg-black/5 px-2.5 py-1.5 text-xs font-medium hover:bg-black/10 dark:border-white/15 dark:bg-white/10 dark:hover:bg-white/15"
+                                >
+                                  <FileText className="h-3.5 w-3.5 shrink-0" />
+                                  <span className="truncate">{att.filename}</span>
+                                  <Download className="h-3 w-3 shrink-0 opacity-70" />
+                                </a>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                     </div>
                   );
@@ -1321,6 +1473,16 @@ export function UnifiedInbox({
                 onSubmit={handleSend}
                 className="border-t border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
               >
+                {agentTypingByConv[active.id] && (
+                  <div className="mb-2 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <span>
+                      <strong>{agentTypingByConv[active.id].agentName}</strong> is currently
+                      replying to this conversation.
+                    </span>
+                  </div>
+                )}
+
                 <div className="mb-2 flex items-center gap-2">
                   <button
                     type="button"
@@ -1346,6 +1508,18 @@ export function UnifiedInbox({
                     Internal Note
                   </button>
                 </div>
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  multiple
+                  accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip"
+                  className="hidden"
+                  onChange={(e) => {
+                    handleFileSelect(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
 
                 <div className="flex gap-2">
                   <div
@@ -1431,6 +1605,15 @@ export function UnifiedInbox({
                         >
                           <Link2 className="h-3.5 w-3.5" />
                         </button>
+                        <span className="mx-1 h-3.5 w-px bg-slate-200 dark:bg-slate-700" />
+                        <button
+                          type="button"
+                          title="Attach file or image (max 5 MB)"
+                          onClick={() => fileInputRef.current?.click()}
+                          className="rounded p-1 text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
+                        >
+                          <Paperclip className="h-3.5 w-3.5" />
+                        </button>
                       </div>
 
                       <button
@@ -1447,6 +1630,46 @@ export function UnifiedInbox({
                         )}
                       </button>
                     </div>
+
+                    {replyAttachments.length > 0 && (
+                      <div className="flex flex-wrap gap-2 border-b border-slate-100 px-2.5 py-2 dark:border-slate-700/70">
+                        {replyAttachments.map((att) => (
+                          <div
+                            key={att.id}
+                            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                          >
+                            {att.contentType.startsWith("image/") ? (
+                              <img
+                                src={att.url}
+                                alt={att.filename}
+                                className="h-5 w-5 rounded object-cover"
+                              />
+                            ) : (
+                              <FileText className="h-3.5 w-3.5 text-slate-400" />
+                            )}
+                            <span className="max-w-[140px] truncate">{att.filename}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setReplyAttachments((prev) =>
+                                  prev.filter((item) => item.id !== att.id)
+                                )
+                              }
+                              className="rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-100"
+                              aria-label={`Remove ${att.filename}`}
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {attachmentError && (
+                      <div className="border-b border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+                        {attachmentError}
+                      </div>
+                    )}
 
                     <div className="relative flex-1">
                       {!replyText.trim() && (
@@ -1478,7 +1701,7 @@ export function UnifiedInbox({
                   </div>
                   <button
                     type="submit"
-                    disabled={sending || !replyText.trim()}
+                    disabled={sending || (!replyText.trim() && replyAttachments.length === 0)}
                     className="inline-flex items-center gap-1.5 self-end rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50"
                   >
                     <Send className="h-3.5 w-3.5" />

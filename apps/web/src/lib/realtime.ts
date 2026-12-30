@@ -10,6 +10,13 @@ export type RealtimeEvent =
         senderName?: string | null;
         bodyText: string;
         bodyHtml?: string | null;
+        attachments?: Array<{
+          id: string;
+          filename: string;
+          contentType: string;
+          size: number;
+          url: string;
+        }>;
         isInternalNote: boolean;
         createdAt: string;
       };
@@ -23,6 +30,8 @@ export type RealtimeEvent =
       conversationId: string;
       senderType: "contact" | "agent";
       isTyping: boolean;
+      agentId?: string;
+      agentName?: string;
     }
   | {
       type: "conversation:updated";

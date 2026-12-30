@@ -200,6 +200,7 @@ export default async function HomePage() {
                 : null,
             bodyText: m.bodyText,
             bodyHtml: m.bodyHtml,
+            attachments: m.attachments ?? [],
             isInternalNote: m.isInternalNote,
             createdAt: m.createdAt.toISOString(),
           })),

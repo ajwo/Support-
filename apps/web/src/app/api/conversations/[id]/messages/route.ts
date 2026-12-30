@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db, conversations, messages, websites, contacts } from "@support/db";
+import { db, conversations, messages, websites, contacts, type MessageAttachment } from "@support/db";
 import { and, asc, desc, eq, isNotNull } from "drizzle-orm";
 import { getEmailTransport } from "@support/email";
 import { realtimeHub } from "@/lib/realtime";
@@ -35,11 +35,28 @@ export async function POST(
     const body = (await req.json()) as {
       bodyText?: string;
       bodyHtml?: string;
+      attachments?: MessageAttachment[];
       isInternalNote?: boolean;
       senderId?: string;
     };
 
-    if (!body.bodyText?.trim()) {
+    const safeAttachments: MessageAttachment[] = Array.isArray(body.attachments)
+      ? body.attachments.slice(0, 5).filter(
+          (a) =>
+            a &&
+            typeof a.filename === "string" &&
+            typeof a.url === "string" &&
+            a.url.startsWith("data:")
+        )
+      : [];
+
+    const finalBodyText =
+      body.bodyText?.trim() ||
+      (safeAttachments.length > 0
+        ? `Sent attachment: ${safeAttachments.map((a) => a.filename).join(", ")}`
+        : "");
+
+    if (!finalBodyText) {
       return NextResponse.json({ error: "bodyText is required" }, { status: 400 });
     }
 
@@ -56,8 +73,9 @@ export async function POST(
         conversationId: id,
         senderType: "agent",
         senderId,
-        bodyText: body.bodyText.trim(),
+        bodyText: finalBodyText,
         bodyHtml: sanitizedHtml,
+        attachments: safeAttachments,
         isInternalNote: Boolean(body.isInternalNote),
       })
       .returning();
@@ -80,6 +98,7 @@ export async function POST(
         senderName,
         bodyText: created.bodyText,
         bodyHtml: created.bodyHtml,
+        attachments: created.attachments,
         isInternalNote: created.isInternalNote,
         createdAt: created.createdAt.toISOString(),
       },
@@ -143,6 +162,18 @@ export async function POST(
                 .replace(/>/g, "&gt;")
                 .replace(/\n/g, "<br />");
 
+              const emailAttachments = safeAttachments
+                .map((att) => {
+                  const commaIdx = att.url.indexOf(",");
+                  if (commaIdx === -1) return null;
+                  return {
+                    filename: att.filename,
+                    contentBase64: att.url.slice(commaIdx + 1),
+                    contentType: att.contentType,
+                  };
+                })
+                .filter((a): a is NonNullable<typeof a> => Boolean(a));
+
               const sendResult = await transport.send({
                 from: fromAddress,
                 to: [contact.email],
@@ -156,6 +187,7 @@ export async function POST(
                 references: prevEmailMsg?.emailMessageId
                   ? [prevEmailMsg.emailMessageId]
                   : undefined,
+                attachments: emailAttachments.length > 0 ? emailAttachments : undefined,
               });
 
               const storedEmailId =

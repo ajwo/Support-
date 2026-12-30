@@ -47,6 +47,8 @@ async function main() {
           senderType?: "contact" | "agent";
           bodyText?: string;
           isTyping?: boolean;
+          agentId?: string;
+          agentName?: string;
         };
 
         if (msg.type === "agent:subscribe") {
@@ -73,11 +75,14 @@ async function main() {
             conversationId: msg.conversationId,
             senderType: msg.senderType,
             isTyping: Boolean(msg.isTyping),
+            agentId: msg.agentId,
+            agentName: msg.agentName,
           };
           if (msg.senderType === "contact") {
             realtimeHub.broadcastToAgents(event);
           } else {
             realtimeHub.broadcastToVisitorsOnly(msg.conversationId, event);
+            realtimeHub.broadcastToAgents(event);
           }
           return;
         }
