@@ -227,6 +227,8 @@ export function UnifiedInbox({
     Array<{ id: string; message: string; type: "info" | "error" }>
   >([]);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [signOutModalOpen, setSignOutModalOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [viewingByConv, setViewingByConv] = useState<
     Record<string, Array<{ agentId: string; agentName: string }>>
   >({});
@@ -1526,18 +1528,6 @@ export function UnifiedInbox({
               ⌘K
             </kbd>
           </button>
-          <button
-            type="button"
-            onClick={() => setSoundEnabled((s) => !s)}
-            title={soundEnabled ? "Mute notification sound" : "Enable notification sound"}
-            className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-          >
-            {soundEnabled ? (
-              <Volume2 className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-            ) : (
-              <VolumeX className="h-3.5 w-3.5 text-slate-400" />
-            )}
-          </button>
           {websites.length > 0 && (
             <button
               type="button"
@@ -1558,34 +1548,44 @@ export function UnifiedInbox({
           <Link
             href="/analytics"
             title="Analytics"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            aria-label="Analytics"
+            className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             <BarChart3 className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
-            <span className="hidden sm:inline">Analytics</span>
           </Link>
           <Link
             href="/websites"
             title="Settings"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            aria-label="Settings"
+            className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             <Settings className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
-            <span className="hidden sm:inline">Settings</span>
           </Link>
+
+          <button
+            type="button"
+            onClick={() => setSoundEnabled((s) => !s)}
+            title={soundEnabled ? "Mute notification sound" : "Enable notification sound"}
+            aria-label={soundEnabled ? "Mute notification sound" : "Enable notification sound"}
+            className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+          >
+            {soundEnabled ? (
+              <Volume2 className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+            ) : (
+              <VolumeX className="h-3.5 w-3.5 text-slate-400" />
+            )}
+          </button>
 
           <ThemeToggle />
 
           <button
             type="button"
-            onClick={async () => {
-              await fetch("/api/auth/logout", { method: "POST" });
-              router.push("/login");
-              router.refresh();
-            }}
+            onClick={() => setSignOutModalOpen(true)}
             title="Sign out"
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            aria-label="Sign out"
+            className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             <LogOut className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
-            <span className="hidden sm:inline">Sign Out</span>
           </button>
         </div>
       </header>
@@ -3698,6 +3698,57 @@ export function UnifiedInbox({
               </button>
             </div>
           ))}
+        </div>
+      )}
+      {/* Sign Out Confirmation Modal */}
+      {signOutModalOpen && (
+        <div
+          onClick={() => !signingOut && setSignOutModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-800 dark:bg-slate-900"
+          >
+            <div className="flex items-start gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                <LogOut className="h-4 w-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Sign out of Emfin Loop?
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  You will need to sign back in to access your inbox.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={signingOut}
+                onClick={() => setSignOutModalOpen(false)}
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={signingOut}
+                onClick={async () => {
+                  setSigningOut(true);
+                  await fetch("/api/auth/logout", { method: "POST" });
+                  router.push("/login");
+                  router.refresh();
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                {signingOut ? "Signing out..." : "Sign Out"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
