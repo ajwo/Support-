@@ -122,6 +122,7 @@ export const contacts = pgTable(
     email: text("email").unique(),
     name: text("name"),
     phone: text("phone"),
+    countryCode: text("country_code"),
     isStarred: boolean("is_starred").notNull().default(false),
     hasWarning: boolean("has_warning").notNull().default(false),
     customAttributes: jsonb("custom_attributes").$type<Record<string, unknown>>().default({}),

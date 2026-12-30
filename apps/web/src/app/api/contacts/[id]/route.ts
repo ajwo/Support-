@@ -12,12 +12,17 @@ export async function PATCH(
     const body = (await req.json()) as {
       isStarred?: boolean;
       hasWarning?: boolean;
+      countryCode?: string | null;
       name?: string;
     };
 
     const updates: Record<string, unknown> = {};
     if (typeof body.isStarred === "boolean") updates.isStarred = body.isStarred;
     if (typeof body.hasWarning === "boolean") updates.hasWarning = body.hasWarning;
+    if (body.countryCode !== undefined) {
+      const cleanCode = body.countryCode?.trim().toUpperCase() || null;
+      updates.countryCode = cleanCode && /^[A-Z]{2}$/.test(cleanCode) ? cleanCode : null;
+    }
     if (typeof body.name === "string" && body.name.trim()) updates.name = body.name.trim();
 
     if (Object.keys(updates).length === 0) {
@@ -39,6 +44,7 @@ export async function PATCH(
       contactId: updated.id,
       isStarred: updated.isStarred,
       hasWarning: updated.hasWarning,
+      countryCode: updated.countryCode,
     });
 
     return NextResponse.json({ contact: updated });

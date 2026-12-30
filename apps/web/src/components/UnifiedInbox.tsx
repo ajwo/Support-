@@ -41,6 +41,15 @@ export interface InboxMessage {
   createdAt: string;
 }
 
+export function countryCodeToFlag(code?: string | null): string | null {
+  if (!code || !/^[A-Za-z]{2}$/.test(code)) return null;
+  const upper = code.toUpperCase();
+  return String.fromCodePoint(
+    0x1f1e6 + upper.charCodeAt(0) - 65,
+    0x1f1e6 + upper.charCodeAt(1) - 65
+  );
+}
+
 export interface InboxConversation {
   id: string;
   ticketNumber: number;
@@ -55,6 +64,7 @@ export interface InboxConversation {
     id: string;
     name: string | null;
     email: string | null;
+    countryCode?: string | null;
     isStarred?: boolean;
     hasWarning?: boolean;
     customAttributes?: Record<string, unknown>;
@@ -222,6 +232,7 @@ export function UnifiedInbox({
               contactId: string;
               isStarred?: boolean;
               hasWarning?: boolean;
+              countryCode?: string | null;
             };
             setConversations((prev) =>
               prev.map((c) =>
@@ -232,6 +243,8 @@ export function UnifiedInbox({
                         ...c.contact,
                         isStarred: d.isStarred ?? c.contact.isStarred,
                         hasWarning: d.hasWarning ?? c.contact.hasWarning,
+                        countryCode:
+                          d.countryCode !== undefined ? d.countryCode : c.contact.countryCode,
                       },
                     }
                   : c
@@ -383,6 +396,30 @@ export function UnifiedInbox({
         });
       } catch (err) {
         console.error("Failed to update contact flag:", err);
+      }
+    }
+  }
+
+  async function handleCountryChange(code: string) {
+    if (!active) return;
+    const contactId = active.contact.id;
+    const nextCode = code.trim().toUpperCase() || null;
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.contact.id === contactId
+          ? { ...c, contact: { ...c.contact, countryCode: nextCode } }
+          : c
+      )
+    );
+    if (!usingDemoData) {
+      try {
+        await fetch(`/api/contacts/${contactId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ countryCode: nextCode }),
+        });
+      } catch (err) {
+        console.error("Failed to update country:", err);
       }
     }
   }
@@ -634,6 +671,14 @@ export function UnifiedInbox({
                         <span className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
                           {conv.contact.name || conv.contact.email || "Visitor"}
                         </span>
+                        {countryCodeToFlag(conv.contact.countryCode) && (
+                          <span
+                            title={conv.contact.countryCode ?? undefined}
+                            className="shrink-0 text-xs leading-none"
+                          >
+                            {countryCodeToFlag(conv.contact.countryCode)}
+                          </span>
+                        )}
                         {conv.contact.isStarred && (
                           <Star
                             aria-label="Premium / Bespoke"
@@ -773,6 +818,14 @@ export function UnifiedInbox({
                           ) : isContact ? (
                             <span className="inline-flex items-center gap-1">
                               <span>{active.contact.name || "Customer"}</span>
+                              {countryCodeToFlag(active.contact.countryCode) && (
+                                <span
+                                  title={active.contact.countryCode ?? undefined}
+                                  className="text-xs leading-none"
+                                >
+                                  {countryCodeToFlag(active.contact.countryCode)}
+                                </span>
+                              )}
                               {active.contact.isStarred && (
                                 <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
                               )}
@@ -893,6 +946,14 @@ export function UnifiedInbox({
                       <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
                         {active.contact.name || "Anonymous Visitor"}
                       </p>
+                      {countryCodeToFlag(active.contact.countryCode) && (
+                        <span
+                          title={active.contact.countryCode ?? undefined}
+                          className="shrink-0 text-sm leading-none"
+                        >
+                          {countryCodeToFlag(active.contact.countryCode)}
+                        </span>
+                      )}
                       {active.contact.isStarred && (
                         <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-500" />
                       )}
@@ -904,6 +965,28 @@ export function UnifiedInbox({
                       {active.contact.email || "No email captured"}
                     </p>
                   </div>
+                </div>
+
+                {/* Customer Country Selector */}
+                <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px]">
+                  <span className="text-slate-500 dark:text-slate-400">Country</span>
+                  <select
+                    value={active.contact.countryCode ?? ""}
+                    onChange={(e) => handleCountryChange(e.target.value)}
+                    className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  >
+                    <option value="">Unknown</option>
+                    <option value="GB">🇬🇧 United Kingdom</option>
+                    <option value="US">🇺🇸 United States</option>
+                    <option value="CA">🇨🇦 Canada</option>
+                    <option value="AU">🇦🇺 Australia</option>
+                    <option value="IE">🇮🇪 Ireland</option>
+                    <option value="DE">🇩🇪 Germany</option>
+                    <option value="FR">🇫🇷 France</option>
+                    <option value="ES">🇪🇸 Spain</option>
+                    <option value="IT">🇮🇹 Italy</option>
+                    <option value="NL">🇳🇱 Netherlands</option>
+                  </select>
                 </div>
 
                 {/* Customer Star & Warning Toggles */}

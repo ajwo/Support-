@@ -13,8 +13,30 @@ export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
 }
 
+function detectCountryCode(req: NextRequest): string | null {
+  const headerCandidates = [
+    req.headers.get("cf-ipcountry"),
+    req.headers.get("x-vercel-ip-country"),
+    req.headers.get("x-country-code"),
+    req.headers.get("x-appengine-country"),
+  ];
+  for (const h of headerCandidates) {
+    const code = h?.trim().toUpperCase();
+    if (code && /^[A-Z]{2}$/.test(code) && code !== "XX" && code !== "T1") {
+      return code;
+    }
+  }
+  const acceptLang = req.headers.get("accept-language");
+  if (acceptLang) {
+    const match = acceptLang.match(/[a-z]{2}-([A-Z]{2})\b/);
+    if (match?.[1]) return match[1];
+  }
+  return null;
+}
+
 export async function POST(req: NextRequest) {
   try {
+    const detectedCountry = detectCountryCode(req);
     const body = (await req.json()) as {
       siteKey?: string;
       conversationId?: string;
@@ -84,18 +106,24 @@ export async function POST(req: NextRequest) {
         .where(eq(contacts.email, cleanEmail));
       if (foundContact) {
         contactId = foundContact.id;
+        const contactUpdates: Record<string, unknown> = { lastSeenAt: new Date() };
         if (body.visitorName?.trim() && foundContact.name !== body.visitorName.trim()) {
-          await db
-            .update(contacts)
-            .set({ name: body.visitorName.trim(), lastSeenAt: new Date() })
-            .where(eq(contacts.id, foundContact.id));
+          contactUpdates.name = body.visitorName.trim();
         }
+        if (detectedCountry && !foundContact.countryCode) {
+          contactUpdates.countryCode = detectedCountry;
+        }
+        await db
+          .update(contacts)
+          .set(contactUpdates)
+          .where(eq(contacts.id, foundContact.id));
       } else {
         const [createdContact] = await db
           .insert(contacts)
           .values({
             email: cleanEmail,
             name: body.visitorName?.trim() || null,
+            countryCode: detectedCountry,
             customAttributes: body.pageUrl ? { lastPageUrl: body.pageUrl } : {},
           })
           .returning();
@@ -106,6 +134,7 @@ export async function POST(req: NextRequest) {
         .insert(contacts)
         .values({
           name: body.visitorName?.trim() || "Website Visitor",
+          countryCode: detectedCountry,
           customAttributes: body.pageUrl ? { lastPageUrl: body.pageUrl } : {},
         })
         .returning();
@@ -153,6 +182,7 @@ export async function POST(req: NextRequest) {
           id: contact.id,
           name: contact.name,
           email: contact.email,
+          countryCode: contact.countryCode,
           isStarred: contact.isStarred,
           hasWarning: contact.hasWarning,
         },

@@ -59,6 +59,7 @@ CREATE TABLE IF NOT EXISTS "contacts" (
   "email" text UNIQUE,
   "name" text,
   "phone" text,
+  "country_code" text,
   "is_starred" boolean DEFAULT false NOT NULL,
   "has_warning" boolean DEFAULT false NOT NULL,
   "custom_attributes" jsonb DEFAULT '{}'::jsonb,
@@ -66,6 +67,7 @@ CREATE TABLE IF NOT EXISTS "contacts" (
   "created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "country_code" text;
 ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "is_starred" boolean DEFAULT false NOT NULL;
 ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "has_warning" boolean DEFAULT false NOT NULL;
 

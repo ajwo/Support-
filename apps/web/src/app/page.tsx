@@ -151,6 +151,7 @@ export default async function HomePage() {
           id: c.contact.id,
           name: c.contact.name,
           email: c.contact.email,
+          countryCode: c.contact.countryCode,
           isStarred: c.contact.isStarred,
           hasWarning: c.contact.hasWarning,
         },

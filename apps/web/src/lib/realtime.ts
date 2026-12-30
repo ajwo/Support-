@@ -32,6 +32,7 @@ export type RealtimeEvent =
       contactId: string;
       isStarred?: boolean;
       hasWarning?: boolean;
+      countryCode?: string | null;
     };
 
 class RealtimeHub {
