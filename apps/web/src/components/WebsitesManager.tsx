@@ -19,6 +19,7 @@ import {
   Tag,
   Trash2,
   Users,
+  Zap,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
@@ -49,6 +50,13 @@ export interface TagRow {
   usageCount: number;
 }
 
+export interface MacroRow {
+  id: string;
+  shortcut: string;
+  title: string;
+  content: string;
+}
+
 export interface UserRow {
   id: string;
   name: string;
@@ -61,16 +69,18 @@ export interface UserRow {
 export function WebsitesManager({
   initialWebsites,
   initialTags = [],
+  initialMacros = [],
   initialUsers = [],
   currentUser,
 }: {
   initialWebsites: WebsiteRow[];
   initialTags?: TagRow[];
+  initialMacros?: MacroRow[];
   initialUsers?: UserRow[];
   currentUser?: UserRow;
 }) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<"websites" | "tags" | "users">("websites");
+  const [activeTab, setActiveTab] = useState<"websites" | "tags" | "macros" | "users">("websites");
 
   // Websites state
   const [websites, setWebsites] = useState<WebsiteRow[]>(initialWebsites);
@@ -112,6 +122,108 @@ export function WebsitesManager({
   const [mergeSourceId, setMergeSourceId] = useState<string>("");
   const [mergeTargetId, setMergeTargetId] = useState<string>("");
   const [merging, setMerging] = useState(false);
+
+  // Macros (Canned Responses) state
+  const [macros, setMacros] = useState<MacroRow[]>(initialMacros);
+  const [newMacroTitle, setNewMacroTitle] = useState("");
+  const [newMacroShortcut, setNewMacroShortcut] = useState("");
+  const [newMacroContent, setNewMacroContent] = useState("");
+  const [creatingMacro, setCreatingMacro] = useState(false);
+  const [macroError, setMacroError] = useState<string | null>(null);
+  const [editingMacroId, setEditingMacroId] = useState<string | null>(null);
+  const [editMacroTitle, setEditMacroTitle] = useState("");
+  const [editMacroShortcut, setEditMacroShortcut] = useState("");
+  const [editMacroContent, setEditMacroContent] = useState("");
+  const [savingMacro, setSavingMacro] = useState(false);
+  const [confirmDeleteMacroId, setConfirmDeleteMacroId] = useState<string | null>(null);
+  const [deletingMacroId, setDeletingMacroId] = useState<string | null>(null);
+
+  async function handleCreateMacro(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newMacroTitle.trim() || !newMacroShortcut.trim() || !newMacroContent.trim() || creatingMacro) return;
+    setMacroError(null);
+    setCreatingMacro(true);
+    try {
+      const res = await fetch("/api/canned-responses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: newMacroTitle.trim(),
+          shortcut: newMacroShortcut.trim(),
+          content: newMacroContent.trim(),
+        }),
+      });
+      const data = (await res.json()) as { cannedResponse?: MacroRow; error?: string };
+      if (!res.ok) {
+        setMacroError(data.error ?? "Failed to create macro");
+      } else if (data.cannedResponse) {
+        setMacros((prev) =>
+          [...prev, data.cannedResponse!].sort((a, b) => a.title.localeCompare(b.title))
+        );
+        setNewMacroTitle("");
+        setNewMacroShortcut("");
+        setNewMacroContent("");
+      }
+    } finally {
+      setCreatingMacro(false);
+    }
+  }
+
+  function startEditMacro(m: MacroRow) {
+    setEditingMacroId(m.id);
+    setEditMacroTitle(m.title);
+    setEditMacroShortcut(m.shortcut);
+    setEditMacroContent(m.content);
+    setMacroError(null);
+  }
+
+  async function handleSaveMacro(macroId: string) {
+    if (!editMacroTitle.trim() || !editMacroShortcut.trim() || !editMacroContent.trim() || savingMacro) return;
+    setMacroError(null);
+    setSavingMacro(true);
+    try {
+      const res = await fetch(`/api/canned-responses/${macroId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: editMacroTitle.trim(),
+          shortcut: editMacroShortcut.trim(),
+          content: editMacroContent.trim(),
+        }),
+      });
+      const data = (await res.json()) as { cannedResponse?: MacroRow; error?: string };
+      if (!res.ok) {
+        setMacroError(data.error ?? "Failed to update macro");
+      } else if (data.cannedResponse) {
+        setMacros((prev) =>
+          prev
+            .map((m) => (m.id === macroId ? data.cannedResponse! : m))
+            .sort((a, b) => a.title.localeCompare(b.title))
+        );
+        setEditingMacroId(null);
+      }
+    } finally {
+      setSavingMacro(false);
+    }
+  }
+
+  async function handleDeleteMacro(macroId: string) {
+    if (deletingMacroId) return;
+    setMacroError(null);
+    setDeletingMacroId(macroId);
+    try {
+      const res = await fetch(`/api/canned-responses/${macroId}`, { method: "DELETE" });
+      if (!res.ok) {
+        const data = (await res.json()) as { error?: string };
+        setMacroError(data.error ?? "Failed to delete macro");
+      } else {
+        setMacros((prev) => prev.filter((m) => m.id !== macroId));
+        setConfirmDeleteMacroId(null);
+      }
+    } finally {
+      setDeletingMacroId(null);
+    }
+  }
 
   // Users state (admin-only)
   const [usersList, setUsersList] = useState<UserRow[]>(initialUsers);
@@ -511,6 +623,18 @@ export function WebsitesManager({
           >
             <Tag className="h-3.5 w-3.5" />
             Tags ({tags.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("macros")}
+            className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold transition ${
+              activeTab === "macros"
+                ? "border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400"
+                : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+            }`}
+          >
+            <Zap className="h-3.5 w-3.5" />
+            Macros ({macros.length})
           </button>
           {currentUser?.role === "admin" && (
             <button
@@ -1082,6 +1206,223 @@ export function WebsitesManager({
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeleteTagId(tag.id)}
+                                  className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:bg-slate-800 dark:text-red-400 dark:hover:bg-red-950/40"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                  Delete
+                                </button>
+                              )}
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : activeTab === "macros" ? (
+          /* Macros (Canned Responses) Management Screen */
+          <div className="space-y-6">
+            {macroError && (
+              <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+                {macroError}
+              </div>
+            )}
+
+            {/* Create Macro */}
+            <form
+              onSubmit={handleCreateMacro}
+              className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+            >
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Add Macro
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                Create canned responses triggered with <code className="rounded bg-slate-100 px-1 py-0.5 text-[11px] dark:bg-slate-800">/shortcut</code> in the reply box. Use <code className="rounded bg-slate-100 px-1 py-0.5 text-[11px] dark:bg-slate-800">{`{{name}}`}</code> to insert the customer&apos;s name.
+              </p>
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                    Title
+                  </label>
+                  <input
+                    type="text"
+                    value={newMacroTitle}
+                    onChange={(e) => setNewMacroTitle(e.target.value)}
+                    placeholder="e.g. Refund Policy"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                    Shortcut
+                  </label>
+                  <input
+                    type="text"
+                    value={newMacroShortcut}
+                    onChange={(e) => setNewMacroShortcut(e.target.value)}
+                    placeholder="e.g. refund"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    required
+                  />
+                </div>
+              </div>
+              <div className="mt-3">
+                <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                  Message Body
+                </label>
+                <textarea
+                  rows={3}
+                  value={newMacroContent}
+                  onChange={(e) => setNewMacroContent(e.target.value)}
+                  placeholder="Hi {{name}}, ..."
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  required
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={creatingMacro}
+                className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                {creatingMacro ? "Creating..." : "Create Macro"}
+              </button>
+            </form>
+
+            {/* Macros List */}
+            <div className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              <div className="border-b border-slate-200 px-5 py-3 dark:border-slate-800">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Saved Macros ({macros.length})
+                </h2>
+              </div>
+              {macros.length === 0 ? (
+                <p className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                  No macros yet. Create your first canned response above.
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {macros.map((m) => {
+                    const isEditingMacro = editingMacroId === m.id;
+                    const isConfirmingMacroDelete = confirmDeleteMacroId === m.id;
+
+                    return (
+                      <div
+                        key={m.id}
+                        className="flex flex-wrap items-start justify-between gap-3 px-5 py-3.5"
+                      >
+                        {isEditingMacro ? (
+                          <div className="flex flex-1 flex-col gap-2.5">
+                            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                              <div>
+                                <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                                  Title
+                                </label>
+                                <input
+                                  type="text"
+                                  value={editMacroTitle}
+                                  onChange={(e) => setEditMacroTitle(e.target.value)}
+                                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                                  Shortcut
+                                </label>
+                                <input
+                                  type="text"
+                                  value={editMacroShortcut}
+                                  onChange={(e) => setEditMacroShortcut(e.target.value)}
+                                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                                />
+                              </div>
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                                Message Body
+                              </label>
+                              <textarea
+                                rows={3}
+                                value={editMacroContent}
+                                onChange={(e) => setEditMacroContent(e.target.value)}
+                                className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                              />
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={
+                                  savingMacro ||
+                                  !editMacroTitle.trim() ||
+                                  !editMacroShortcut.trim() ||
+                                  !editMacroContent.trim()
+                                }
+                                onClick={() => handleSaveMacro(m.id)}
+                                className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                              >
+                                {savingMacro ? "Saving..." : "Save"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingMacroId(null)}
+                                className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                                  {m.title}
+                                </span>
+                                <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                  /{m.shortcut}
+                                </span>
+                              </div>
+                              <p className="mt-1 whitespace-pre-wrap text-xs text-slate-600 dark:text-slate-400">
+                                {m.content}
+                              </p>
+                            </div>
+
+                            <div className="flex shrink-0 items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => startEditMacro(m)}
+                                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                              >
+                                <Pencil className="h-3 w-3" />
+                                Edit
+                              </button>
+
+                              {isConfirmingMacroDelete ? (
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    disabled={deletingMacroId === m.id}
+                                    onClick={() => handleDeleteMacro(m.id)}
+                                    className="rounded-md bg-red-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                                  >
+                                    {deletingMacroId === m.id ? "Deleting..." : "Confirm"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteMacroId(null)}
+                                    className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteMacroId(m.id)}
                                   className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:bg-slate-800 dark:text-red-400 dark:hover:bg-red-950/40"
                                 >
                                   <Trash2 className="h-3 w-3" />

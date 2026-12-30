@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { db, conversationTags, tags, users, websites } from "@support/db";
+import { db, cannedResponses, conversationTags, tags, users, websites } from "@support/db";
 import { asc, count, eq } from "drizzle-orm";
 import { getCurrentUser } from "@/lib/auth";
 import { WebsitesManager } from "@/components/WebsitesManager";
@@ -39,6 +39,16 @@ export default async function WebsitesPage() {
     .groupBy(tags.id)
     .orderBy(asc(tags.name));
 
+  const macroRows = await db
+    .select({
+      id: cannedResponses.id,
+      shortcut: cannedResponses.shortcut,
+      title: cannedResponses.title,
+      content: cannedResponses.content,
+    })
+    .from(cannedResponses)
+    .orderBy(asc(cannedResponses.title));
+
   const userRows =
     currentUser.role === "admin"
       ? await db
@@ -63,6 +73,7 @@ export default async function WebsitesPage() {
         color: t.color,
         usageCount: Number(t.usageCount),
       }))}
+      initialMacros={macroRows}
       initialUsers={userRows}
       currentUser={currentUser}
     />

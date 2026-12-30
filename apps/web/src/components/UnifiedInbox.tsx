@@ -2486,7 +2486,7 @@ export function UnifiedInbox({
 
                 <div className="flex gap-2">
                   <div
-                    className={`flex flex-1 flex-col overflow-hidden rounded-lg border transition-colors ${
+                    className={`flex flex-1 flex-col rounded-lg border transition-colors ${
                       isInternalNote
                         ? "border-amber-300 bg-amber-50/50 focus-within:border-amber-400 dark:border-amber-800 dark:bg-amber-950/30"
                         : "border-slate-200 bg-white focus-within:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
@@ -2494,7 +2494,7 @@ export function UnifiedInbox({
                   >
                     {/* Joined Formatting & Expand Toolbar */}
                     <div
-                      className={`flex items-center justify-between gap-1 border-b px-2 py-1 ${
+                      className={`flex items-center justify-between gap-1 rounded-t-lg border-b px-2 py-1 ${
                         isInternalNote
                           ? "border-amber-200/80 bg-amber-100/40 dark:border-amber-800/60 dark:bg-amber-950/40"
                           : "border-slate-200 bg-slate-50/80 dark:border-slate-700 dark:bg-slate-800/80"
@@ -2670,7 +2670,7 @@ export function UnifiedInbox({
 
                     <div className="relative flex-1">
                       {slashMenuOpen && (
-                        <div className="absolute bottom-full left-0 z-30 mb-1.5 w-80 max-w-full rounded-lg border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-800">
+                        <div className="absolute bottom-full left-0 z-50 mb-1.5 w-80 max-w-full rounded-lg border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-800">
                           <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-slate-100 pb-1.5 dark:border-slate-700">
                             <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                               Canned Responses
