@@ -123,6 +123,65 @@ class RealtimeHub {
     }
   }
 
+  private handoffFollowups = new Map<
+    string,
+    { timer: NodeJS.Timeout | null; awaitingDetails: boolean; ticketCreated: boolean }
+  >();
+
+  scheduleHandoffFollowup(
+    conversationId: string,
+    delayMs: number,
+    awaitingDetails: boolean,
+    onTimeout: () => Promise<void> | void
+  ) {
+    const existing = this.handoffFollowups.get(conversationId);
+    if (existing?.ticketCreated) return;
+    if (existing?.timer) {
+      clearTimeout(existing.timer);
+    }
+    const timer = setTimeout(() => {
+      const state = this.handoffFollowups.get(conversationId);
+      if (state) {
+        state.timer = null;
+      }
+      void onTimeout();
+    }, delayMs);
+    this.handoffFollowups.set(conversationId, {
+      timer,
+      awaitingDetails,
+      ticketCreated: false,
+    });
+  }
+
+  cancelHandoffFollowup(conversationId: string) {
+    const existing = this.handoffFollowups.get(conversationId);
+    if (existing?.timer) {
+      clearTimeout(existing.timer);
+    }
+    this.handoffFollowups.delete(conversationId);
+  }
+
+  isAwaitingHandoffDetails(conversationId: string): boolean {
+    const state = this.handoffFollowups.get(conversationId);
+    return Boolean(state && state.awaitingDetails && !state.ticketCreated);
+  }
+
+  hasHandoffTicketCreated(conversationId: string): boolean {
+    return Boolean(this.handoffFollowups.get(conversationId)?.ticketCreated);
+  }
+
+  markHandoffTicketCreated(conversationId: string) {
+    const existing = this.handoffFollowups.get(conversationId);
+    if (existing?.timer) {
+      clearTimeout(existing.timer);
+    }
+    this.handoffFollowups.set(conversationId, {
+      timer: null,
+      awaitingDetails: false,
+      ticketCreated: true,
+    });
+  }
+
   hasActiveVisitor(conversationId: string): boolean {
     const room = this.conversationRooms.get(conversationId);
     if (!room) return false;

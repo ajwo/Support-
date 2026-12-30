@@ -108,6 +108,7 @@ export async function POST(
     if (created.isInternalNote) {
       realtimeHub.broadcastToAgents(event);
     } else {
+      realtimeHub.cancelHandoffFollowup(id);
       realtimeHub.broadcastToConversation(id, event);
     }
 
