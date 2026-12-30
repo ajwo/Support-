@@ -131,6 +131,7 @@ export function UnifiedInbox({
   const [sending, setSending] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
   const [typingByConv, setTypingByConv] = useState<Record<string, boolean>>({});
+  const [lastViewedAtByConv, setLastViewedAtByConv] = useState<Record<string, string>>({});
   const [leftWidth, setLeftWidth] = useState(320);
   const [rightWidth, setRightWidth] = useState(288);
   const [draggingPane, setDraggingPane] = useState<"left" | "right" | null>(null);
@@ -140,6 +141,7 @@ export function UnifiedInbox({
   useEffect(() => {
     const savedLeft = localStorage.getItem("emfin_left_pane_width");
     const savedRight = localStorage.getItem("emfin_right_pane_width");
+    const savedViewed = localStorage.getItem("emfin_viewed_convs");
     if (savedLeft) {
       const n = Number(savedLeft);
       if (n >= 240 && n <= 560) setLeftWidth(n);
@@ -147,6 +149,13 @@ export function UnifiedInbox({
     if (savedRight) {
       const n = Number(savedRight);
       if (n >= 220 && n <= 480) setRightWidth(n);
+    }
+    if (savedViewed) {
+      try {
+        setLastViewedAtByConv(JSON.parse(savedViewed) as Record<string, string>);
+      } catch {
+        // ignore invalid stored JSON
+      }
     }
   }, []);
 
@@ -352,6 +361,28 @@ export function UnifiedInbox({
     () => conversations.find((c) => c.id === selectedId) ?? filtered[0] ?? null,
     [conversations, selectedId, filtered]
   );
+
+  function markConversationViewed(convId: string, lastMessageAt: string) {
+    setLastViewedAtByConv((prev) => {
+      const existing = prev[convId];
+      if (existing && new Date(existing).getTime() >= new Date(lastMessageAt).getTime()) {
+        return prev;
+      }
+      const next = { ...prev, [convId]: lastMessageAt };
+      try {
+        localStorage.setItem("emfin_viewed_convs", JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+  }
+
+  useEffect(() => {
+    if (active) {
+      markConversationViewed(active.id, active.lastMessageAt);
+    }
+  }, [active?.id, active?.lastMessageAt]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -813,6 +844,10 @@ export function UnifiedInbox({
             ) : (
               filtered.map((conv) => {
                 const isSelected = active?.id === conv.id;
+                const viewedAt = lastViewedAtByConv[conv.id];
+                const isViewed =
+                  Boolean(viewedAt) &&
+                  new Date(viewedAt).getTime() >= new Date(conv.lastMessageAt).getTime();
                 const latestCustomerMsg = [...conv.messages]
                   .reverse()
                   .find((m) => m.senderType === "contact");
@@ -829,11 +864,16 @@ export function UnifiedInbox({
                 return (
                   <button
                     key={conv.id}
-                    onClick={() => setSelectedId(conv.id)}
+                    onClick={() => {
+                      setSelectedId(conv.id);
+                      markConversationViewed(conv.id, conv.lastMessageAt);
+                    }}
                     className={`w-full p-3 text-left transition ${
                       isSelected
-                        ? "bg-blue-50/70 dark:bg-blue-950/40"
-                        : "hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                        ? "bg-blue-50/80 dark:bg-blue-950/40"
+                        : isViewed
+                        ? "bg-slate-100/75 hover:bg-slate-100 dark:bg-slate-800/35 dark:hover:bg-slate-800/60"
+                        : "bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800/60"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -861,7 +901,13 @@ export function UnifiedInbox({
                           />
                         )}
                       </div>
-                      <span className="shrink-0 text-[11px] text-slate-400">
+                      <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-slate-400">
+                        {!isViewed && !isSelected && (
+                          <span
+                            title="Unread"
+                            className="h-2 w-2 rounded-full bg-blue-600 dark:bg-blue-400"
+                          />
+                        )}
                         #{conv.ticketNumber}
                       </span>
                     </div>
