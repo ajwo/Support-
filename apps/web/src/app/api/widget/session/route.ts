@@ -94,6 +94,8 @@ export async function POST(req: NextRequest) {
                 senderName:
                   m.senderType === "agent" && m.senderId
                     ? agentMap.get(m.senderId) ?? "Support"
+                    : m.senderType === "ai"
+                    ? site.aiConfig?.personaName || "Support Assistant"
                     : null,
                 bodyText: m.bodyText,
                 attachments: m.attachments ?? [],

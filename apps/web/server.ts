@@ -211,13 +211,15 @@ async function main() {
                   console.log("[ai] Skipping: site AI disabled or missing site/contact", conv.id);
                   return;
                 }
-                if (history.some((m) => m.senderType === "agent")) {
-                  console.log("[ai] Skipping: human agent already replied", conv.id);
-                  return;
-                }
-                if (!conv.aiActive && handoffs.length > 0) {
-                  console.log("[ai] Skipping: conversation already handed off", conv.id);
-                  return;
+                if (!conv.aiActive) {
+                  if (history.some((m) => m.senderType === "agent")) {
+                    console.log("[ai] Skipping: human agent already replied", conv.id);
+                    return;
+                  }
+                  if (handoffs.length > 0) {
+                    console.log("[ai] Skipping: conversation already handed off", conv.id);
+                    return;
+                  }
                 }
 
                 const aiTurnsSoFar = history.filter((m) => m.senderType === "ai").length;

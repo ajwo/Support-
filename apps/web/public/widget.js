@@ -293,7 +293,12 @@
       '<div class="panel">' +
       '  <div class="header">' +
       '    <div><p class="header-title">' + escapeHtml(state.config.name) + ' Support</p><p class="header-sub">Live chat &middot; Usually replies in a few minutes</p></div>' +
-      '    <button class="close-btn" id="sd-close" aria-label="Close">&times;</button>' +
+      '    <div style="display:flex;align-items:center;gap:6px;">' +
+      (state.conversationId
+        ? '<button class="close-btn" id="sd-new-chat" title="Start new chat" style="font-size:11px;padding:3px 7px;border:1px solid rgba(255,255,255,0.35);border-radius:6px;">New</button>'
+        : "") +
+      '      <button class="close-btn" id="sd-close" aria-label="Close">&times;</button>' +
+      "    </div>" +
       "  </div>" +
       bodyHtml +
       "</div>" +
@@ -315,6 +320,21 @@
       state.open = false;
       render();
     };
+    var newChatBtn = shadow.getElementById("sd-new-chat");
+    if (newChatBtn) {
+      newChatBtn.onclick = function () {
+        if (state.ws) {
+          try { state.ws.close(); } catch (e) {}
+          state.ws = null;
+        }
+        state.conversationId = null;
+        state.messages = [];
+        state.attachments = [];
+        state.agentTyping = false;
+        try { localStorage.removeItem(storageKey); } catch (err) {}
+        render();
+      };
+    }
 
     var prechatForm = shadow.getElementById("sd-prechat-form");
     if (prechatForm) {

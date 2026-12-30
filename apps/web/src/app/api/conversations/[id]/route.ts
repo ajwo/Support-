@@ -13,6 +13,7 @@ export async function PATCH(
       status?: "open" | "pending" | "resolved" | "closed";
       priority?: "low" | "normal" | "high" | "urgent";
       assignedAgentId?: string | null;
+      aiActive?: boolean;
     };
 
     const now = new Date();
@@ -28,6 +29,9 @@ export async function PATCH(
     }
     if (body.assignedAgentId !== undefined) {
       updates.assignedAgentId = body.assignedAgentId || null;
+    }
+    if (body.aiActive !== undefined) {
+      updates.aiActive = Boolean(body.aiActive);
     }
 
     const [updated] = await db
@@ -59,6 +63,7 @@ export async function PATCH(
       conversationId: id,
       status: updated.status,
       ...(assignedAgent !== undefined ? { assignedAgent } : {}),
+      ...(body.aiActive !== undefined ? { aiActive: updated.aiActive } : {}),
     });
 
     return NextResponse.json({ conversation: updated, assignedAgent });

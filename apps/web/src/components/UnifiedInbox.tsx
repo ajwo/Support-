@@ -2226,6 +2226,41 @@ export function UnifiedInbox({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                  {active.channel === "web_chat" && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const next = !active.aiActive;
+                        setConversations((prev) =>
+                          prev.map((c) =>
+                            c.id === active.id ? { ...c, aiActive: next } : c
+                          )
+                        );
+                        if (!usingDemoData) {
+                          await fetch(`/api/conversations/${active.id}`, {
+                            method: "PATCH",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ aiActive: next }),
+                          }).catch(() => {});
+                        }
+                      }}
+                      title={
+                        active.aiActive
+                          ? "AI auto-replies enabled (click to pause)"
+                          : "AI auto-replies paused (click to enable)"
+                      }
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-medium transition ${
+                        active.aiActive
+                          ? "border-purple-300 bg-purple-50 text-purple-700 hover:bg-purple-100 dark:border-purple-800 dark:bg-purple-950/60 dark:text-purple-300"
+                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                      }`}
+                    >
+                      <Bot className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">
+                        {active.aiActive ? "AI On" : "AI Off"}
+                      </span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setMobileDetailsOpen(true)}
