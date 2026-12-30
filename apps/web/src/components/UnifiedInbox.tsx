@@ -78,8 +78,51 @@ export function UnifiedInbox({
   const [sending, setSending] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
   const [typingByConv, setTypingByConv] = useState<Record<string, boolean>>({});
+  const [leftWidth, setLeftWidth] = useState(320);
+  const [rightWidth, setRightWidth] = useState(288);
+  const [draggingPane, setDraggingPane] = useState<"left" | "right" | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const savedLeft = localStorage.getItem("emfin_left_pane_width");
+    const savedRight = localStorage.getItem("emfin_right_pane_width");
+    if (savedLeft) {
+      const n = Number(savedLeft);
+      if (n >= 240 && n <= 560) setLeftWidth(n);
+    }
+    if (savedRight) {
+      const n = Number(savedRight);
+      if (n >= 220 && n <= 480) setRightWidth(n);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!draggingPane) return;
+
+    function onPointerMove(e: PointerEvent) {
+      if (draggingPane === "left") {
+        const next = Math.min(560, Math.max(240, e.clientX));
+        setLeftWidth(next);
+        localStorage.setItem("emfin_left_pane_width", String(next));
+      } else if (draggingPane === "right") {
+        const next = Math.min(480, Math.max(220, window.innerWidth - e.clientX));
+        setRightWidth(next);
+        localStorage.setItem("emfin_right_pane_width", String(next));
+      }
+    }
+
+    function onPointerUp() {
+      setDraggingPane(null);
+    }
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+    };
+  }, [draggingPane]);
 
   useEffect(() => {
     if (usingDemoData) return;
@@ -358,9 +401,16 @@ export function UnifiedInbox({
       </header>
 
       {/* Main 3-Pane Workspace */}
-      <div className="flex min-h-0 flex-1">
+      <div
+        className={`flex min-h-0 flex-1 ${
+          draggingPane ? "select-none cursor-col-resize" : ""
+        }`}
+      >
         {/* Left Rail: Views & Conversation Queue */}
-        <aside className="flex w-80 shrink-0 flex-col border-r border-slate-200 bg-white">
+        <aside
+          style={{ width: `${leftWidth}px` }}
+          className="flex shrink-0 flex-col border-r border-slate-200 bg-white"
+        >
           <div className="flex gap-1 border-b border-slate-200 p-2 text-xs">
             {(
               [
@@ -469,6 +519,17 @@ export function UnifiedInbox({
             )}
           </div>
         </aside>
+
+        {/* Left-Center Resize Handle */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          title="Drag to resize tickets column"
+          onPointerDown={() => setDraggingPane("left")}
+          className={`w-1 shrink-0 cursor-col-resize transition-colors ${
+            draggingPane === "left" ? "bg-blue-500" : "bg-transparent hover:bg-blue-400/60"
+          }`}
+        />
 
         {/* Center Pane: Conversation Thread & Composer */}
         <main className="flex min-w-0 flex-1 flex-col bg-slate-50">
@@ -625,7 +686,22 @@ export function UnifiedInbox({
 
         {/* Right Sidebar: Customer Context & Ticket Properties */}
         {active && (
-          <aside className="hidden w-72 shrink-0 flex-col border-l border-slate-200 bg-white p-4 lg:flex">
+          <>
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              title="Drag to resize customer details column"
+              onPointerDown={() => setDraggingPane("right")}
+              className={`hidden w-1 shrink-0 cursor-col-resize transition-colors lg:block ${
+                draggingPane === "right"
+                  ? "bg-blue-500"
+                  : "bg-transparent hover:bg-blue-400/60"
+              }`}
+            />
+            <aside
+              style={{ width: `${rightWidth}px` }}
+              className="hidden shrink-0 flex-col border-l border-slate-200 bg-white p-4 lg:flex"
+            >
             <div className="flex items-center gap-2.5 border-b border-slate-100 pb-4">
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-600">
                 <User className="h-5 w-5" />
@@ -685,6 +761,7 @@ export function UnifiedInbox({
               </div>
             </div>
           </aside>
+          </>
         )}
       </div>
     </div>
