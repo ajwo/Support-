@@ -1952,7 +1952,7 @@ export function UnifiedInbox({
             </div>
           )}
 
-          <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="flex-1 overflow-y-auto divide-y divide-slate-200 dark:divide-slate-800">
             {filtered.length === 0 ? (
               <div className="flex flex-col items-center gap-2 p-8 text-center text-xs text-slate-500 dark:text-slate-400">
                 <Inbox className="h-7 w-7 text-slate-300 dark:text-slate-600" />
