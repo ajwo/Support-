@@ -2426,19 +2426,10 @@ export function UnifiedInbox({
                                       <span>AI First-Responder</span>
                                     </>
                                   ) : isContact ? (
-                                    <span className="inline-flex items-center gap-1">
-                                      <span>
-                                        {active.contact.name ||
-                                          active.contact.email ||
-                                          "Customer"}
-                                      </span>
-                                      <CountryFlag code={active.contact.countryCode} />
-                                      {active.contact.isStarred && (
-                                        <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
-                                      )}
-                                      {active.contact.hasWarning && (
-                                        <AlertTriangle className="h-3 w-3 text-red-500" />
-                                      )}
+                                    <span>
+                                      {active.contact.name ||
+                                        active.contact.email ||
+                                        "Customer"}
                                     </span>
                                   ) : (
                                     <span>{msg.senderName || "Agent"}</span>
