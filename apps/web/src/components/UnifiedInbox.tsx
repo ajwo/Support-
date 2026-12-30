@@ -1200,12 +1200,36 @@ export function UnifiedInbox({
                         {active.contact.name || "Anonymous Visitor"}
                       </p>
                       <CountryFlag code={active.contact.countryCode} />
-                      {active.contact.isStarred && (
-                        <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-500" />
-                      )}
-                      {active.contact.hasWarning && (
-                        <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-red-500" />
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => toggleContactFlag("isStarred")}
+                        title={active.contact.isStarred ? "Remove star" : "Star customer (Premium / Bespoke)"}
+                        aria-label={active.contact.isStarred ? "Remove star" : "Star customer"}
+                        className="rounded p-0.5 transition hover:bg-slate-100 dark:hover:bg-slate-800"
+                      >
+                        <Star
+                          className={`h-4 w-4 shrink-0 ${
+                            active.contact.isStarred
+                              ? "fill-amber-400 text-amber-500"
+                              : "text-slate-300 hover:text-amber-400 dark:text-slate-600 dark:hover:text-amber-400"
+                          }`}
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleContactFlag("hasWarning")}
+                        title={active.contact.hasWarning ? "Remove warning" : "Flag with warning"}
+                        aria-label={active.contact.hasWarning ? "Remove warning" : "Flag with warning"}
+                        className="rounded p-0.5 transition hover:bg-slate-100 dark:hover:bg-slate-800"
+                      >
+                        <AlertTriangle
+                          className={`h-4 w-4 shrink-0 ${
+                            active.contact.hasWarning
+                              ? "text-red-500"
+                              : "text-slate-300 hover:text-red-400 dark:text-slate-600 dark:hover:text-red-400"
+                          }`}
+                        />
+                      </button>
                     </div>
                     <p className="truncate text-xs text-slate-500 dark:text-slate-400">
                       {active.contact.email || "No email captured"}
@@ -1236,42 +1260,6 @@ export function UnifiedInbox({
                       <option value="NL">Netherlands</option>
                     </select>
                   </div>
-                </div>
-
-                {/* Customer Star & Warning Toggles */}
-                <div className="mt-3 flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => toggleContactFlag("isStarred")}
-                    className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition ${
-                      active.contact.isStarred
-                        ? "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
-                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-                    }`}
-                  >
-                    <Star
-                      className={`h-3.5 w-3.5 ${
-                        active.contact.isStarred ? "fill-amber-400 text-amber-500" : ""
-                      }`}
-                    />
-                    {active.contact.isStarred ? "Starred" : "Add Star"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => toggleContactFlag("hasWarning")}
-                    className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition ${
-                      active.contact.hasWarning
-                        ? "border-red-300 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/60 dark:text-red-300"
-                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-                    }`}
-                  >
-                    <AlertTriangle
-                      className={`h-3.5 w-3.5 ${
-                        active.contact.hasWarning ? "text-red-500" : ""
-                      }`}
-                    />
-                    {active.contact.hasWarning ? "Warning" : "Add Warning"}
-                  </button>
                 </div>
               </div>
 
