@@ -53,6 +53,7 @@ export interface UserRow {
   id: string;
   name: string;
   chatName?: string | null;
+  signature?: string | null;
   email: string;
   role: "admin" | "agent";
 }
@@ -116,6 +117,7 @@ export function WebsitesManager({
   const [usersList, setUsersList] = useState<UserRow[]>(initialUsers);
   const [newUserName, setNewUserName] = useState("");
   const [newUserChatName, setNewUserChatName] = useState("");
+  const [newUserSignature, setNewUserSignature] = useState("");
   const [newUserEmail, setNewUserEmail] = useState("");
   const [newUserPassword, setNewUserPassword] = useState("");
   const [newUserRole, setNewUserRole] = useState<"admin" | "agent">("agent");
@@ -125,6 +127,7 @@ export function WebsitesManager({
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [editUserName, setEditUserName] = useState("");
   const [editUserChatName, setEditUserChatName] = useState("");
+  const [editUserSignature, setEditUserSignature] = useState("");
   const [editUserRole, setEditUserRole] = useState<"admin" | "agent">("agent");
   const [editUserPassword, setEditUserPassword] = useState("");
   const [savingUser, setSavingUser] = useState(false);
@@ -359,6 +362,7 @@ export function WebsitesManager({
         body: JSON.stringify({
           name: newUserName.trim(),
           chatName: newUserChatName.trim() || null,
+          signature: newUserSignature.trim() || null,
           email: newUserEmail.trim(),
           password: newUserPassword,
           role: newUserRole,
@@ -373,6 +377,7 @@ export function WebsitesManager({
         );
         setNewUserName("");
         setNewUserChatName("");
+        setNewUserSignature("");
         setNewUserEmail("");
         setNewUserPassword("");
         setNewUserRole("agent");
@@ -386,6 +391,7 @@ export function WebsitesManager({
     setEditingUserId(u.id);
     setEditUserName(u.name);
     setEditUserChatName(u.chatName ?? "");
+    setEditUserSignature(u.signature ?? "");
     setEditUserRole(u.role);
     setEditUserPassword("");
     setUserError(null);
@@ -402,6 +408,7 @@ export function WebsitesManager({
         body: JSON.stringify({
           name: editUserName.trim(),
           chatName: editUserChatName.trim() || null,
+          signature: editUserSignature.trim() || null,
           role: editUserRole,
           password: editUserPassword || undefined,
         }),
@@ -1150,6 +1157,13 @@ export function WebsitesManager({
                   <option value="admin">Admin</option>
                 </select>
               </div>
+              <textarea
+                rows={2}
+                value={newUserSignature}
+                onChange={(e) => setNewUserSignature(e.target.value)}
+                placeholder="Default Email Signature (optional, e.g. Best regards, Alex — Support Team)"
+                className="mt-3 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              />
               <button
                 type="submit"
                 disabled={creatingUser}
@@ -1179,51 +1193,62 @@ export function WebsitesManager({
                       className="flex flex-wrap items-center justify-between gap-3 px-5 py-3"
                     >
                       {isEditingUser ? (
-                        <div className="flex flex-1 flex-wrap items-center gap-2">
-                          <input
-                            type="text"
-                            value={editUserName}
-                            onChange={(e) => setEditUserName(e.target.value)}
-                            placeholder="Full Name"
-                            className="min-w-[130px] flex-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                        <div className="flex flex-1 flex-col gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <input
+                              type="text"
+                              value={editUserName}
+                              onChange={(e) => setEditUserName(e.target.value)}
+                              placeholder="Full Name"
+                              className="min-w-[130px] flex-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                            />
+                            <input
+                              type="text"
+                              value={editUserChatName}
+                              onChange={(e) => setEditUserChatName(e.target.value)}
+                              placeholder="Chat Display Name"
+                              className="min-w-[130px] flex-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                            />
+                            <select
+                              value={editUserRole}
+                              onChange={(e) => setEditUserRole(e.target.value as "admin" | "agent")}
+                              className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                            >
+                              <option value="agent">Agent</option>
+                              <option value="admin">Admin</option>
+                            </select>
+                            <input
+                              type="password"
+                              value={editUserPassword}
+                              onChange={(e) => setEditUserPassword(e.target.value)}
+                              placeholder="New password (optional)"
+                              className="min-w-[150px] rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                            />
+                          </div>
+                          <textarea
+                            rows={2}
+                            value={editUserSignature}
+                            onChange={(e) => setEditUserSignature(e.target.value)}
+                            placeholder="Default Email Signature (optional)"
+                            className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                           />
-                          <input
-                            type="text"
-                            value={editUserChatName}
-                            onChange={(e) => setEditUserChatName(e.target.value)}
-                            placeholder="Chat Display Name"
-                            className="min-w-[130px] flex-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                          />
-                          <select
-                            value={editUserRole}
-                            onChange={(e) => setEditUserRole(e.target.value as "admin" | "agent")}
-                            className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                          >
-                            <option value="agent">Agent</option>
-                            <option value="admin">Admin</option>
-                          </select>
-                          <input
-                            type="password"
-                            value={editUserPassword}
-                            onChange={(e) => setEditUserPassword(e.target.value)}
-                            placeholder="New password (optional)"
-                            className="min-w-[150px] rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                          />
-                          <button
-                            type="button"
-                            disabled={savingUser || !editUserName.trim()}
-                            onClick={() => handleSaveUser(u.id)}
-                            className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-                          >
-                            {savingUser ? "Saving..." : "Save"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditingUserId(null)}
-                            className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                          >
-                            Cancel
-                          </button>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={savingUser || !editUserName.trim()}
+                              onClick={() => handleSaveUser(u.id)}
+                              className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                            >
+                              {savingUser ? "Saving..." : "Save"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingUserId(null)}
+                              className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                            >
+                              Cancel
+                            </button>
+                          </div>
                         </div>
                       ) : (
                         <>
@@ -1255,6 +1280,11 @@ export function WebsitesManager({
                               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                                 {u.email}
                               </p>
+                              {u.signature && (
+                                <p className="mt-1 whitespace-pre-line text-[11px] italic text-slate-500 dark:text-slate-400">
+                                  Sig: {u.signature}
+                                </p>
+                              )}
                             </div>
                           </div>
 

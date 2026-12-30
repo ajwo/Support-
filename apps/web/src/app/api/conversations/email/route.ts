@@ -96,12 +96,15 @@ export async function POST(req: NextRequest) {
         ? subject
         : `${subject} [#${createdConv.ticketNumber}]`;
 
+      const signatureText =
+        currentUser.signature?.trim() || `— ${senderName}, ${website.name}`;
+
       const sendResult = await transport.send({
         from: fromAddress,
         to: [toEmail],
         replyTo: replyToAddress,
         subject: fullSubject,
-        text: `${bodyText}\n\n— ${senderName}, ${website.name}`,
+        text: `${bodyText}\n\n${signatureText}`,
       });
       emailMessageId = sendResult.rfcMessageId || sendResult.providerMessageId || null;
     } catch (err) {

@@ -46,6 +46,7 @@ export default async function WebsitesPage() {
             id: users.id,
             name: users.name,
             chatName: users.chatName,
+            signature: users.signature,
             email: users.email,
             role: users.role,
           })

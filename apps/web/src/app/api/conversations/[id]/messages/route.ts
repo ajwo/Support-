@@ -135,14 +135,22 @@ export async function POST(
                 ? baseSubject
                 : `${baseSubject} [#${conv.ticketNumber}]`;
 
+              const signatureText =
+                currentUser?.signature?.trim() || `— ${senderName}, ${website.name}`;
+              const escapedSigHtml = signatureText
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/\n/g, "<br />");
+
               const sendResult = await transport.send({
                 from: fromAddress,
                 to: [contact.email],
                 replyTo: replyToAddress,
                 subject,
-                text: `${created.bodyText}\n\n— ${senderName}, ${website.name}`,
+                text: `${created.bodyText}\n\n${signatureText}`,
                 html: sanitizedHtml
-                  ? `${sanitizedHtml}<p style="margin-top:16px;color:#64748b;font-size:13px;">— ${senderName}, ${website.name}</p>`
+                  ? `${sanitizedHtml}<p style="margin-top:16px;color:#64748b;font-size:13px;">${escapedSigHtml}</p>`
                   : undefined,
                 inReplyTo: prevEmailMsg?.emailMessageId ?? undefined,
                 references: prevEmailMsg?.emailMessageId

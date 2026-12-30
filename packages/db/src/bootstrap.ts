@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS "users" (
   "email" text NOT NULL UNIQUE,
   "name" text NOT NULL,
   "chat_name" text,
+  "signature" text,
   "password_hash" text NOT NULL,
   "role" "user_role" DEFAULT 'agent' NOT NULL,
   "status" "agent_status" DEFAULT 'offline' NOT NULL,
@@ -65,6 +66,7 @@ CREATE TABLE IF NOT EXISTS "users" (
 );
 
 ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "chat_name" text;
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "signature" text;
 
 CREATE TABLE IF NOT EXISTS "contacts" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,

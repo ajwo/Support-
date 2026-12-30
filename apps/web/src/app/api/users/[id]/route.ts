@@ -20,6 +20,7 @@ export async function PATCH(
     const body = (await req.json()) as {
       name?: string;
       chatName?: string | null;
+      signature?: string | null;
       role?: "admin" | "agent";
       password?: string;
     };
@@ -27,6 +28,7 @@ export async function PATCH(
     const updates: Record<string, unknown> = { updatedAt: new Date() };
     if (body.name?.trim()) updates.name = body.name.trim();
     if (body.chatName !== undefined) updates.chatName = body.chatName?.trim() || null;
+    if (body.signature !== undefined) updates.signature = body.signature?.trim() || null;
     if (body.role === "admin" || body.role === "agent") updates.role = body.role;
     if (body.password && body.password.length >= 6) {
       updates.passwordHash = hashPassword(body.password);
@@ -45,6 +47,7 @@ export async function PATCH(
         id: users.id,
         name: users.name,
         chatName: users.chatName,
+        signature: users.signature,
         email: users.email,
         role: users.role,
         status: users.status,
