@@ -1,5 +1,3 @@
-import path from "node:path";
-import fs from "node:fs";
 import { db, bootstrapDatabase, conversations, websites } from "@support/db";
 import { asc, desc } from "drizzle-orm";
 import {
@@ -106,14 +104,7 @@ export default async function HomePage() {
 
   try {
     if (process.env.DATABASE_URL) {
-      const candidates = [
-        path.resolve(process.cwd(), "packages/db/drizzle"),
-        path.resolve(process.cwd(), "../../packages/db/drizzle"),
-      ];
-      const migrationsFolder = candidates.find((p) => fs.existsSync(p));
-      if (migrationsFolder) {
-        await bootstrapDatabase(migrationsFolder);
-      }
+      await bootstrapDatabase();
     }
 
     const dbSites = await db.select().from(websites).orderBy(asc(websites.name));

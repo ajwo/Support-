@@ -1,6 +1,6 @@
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { count } from "drizzle-orm";
 import {
+  pool,
   db,
   websites,
   users,
@@ -14,13 +14,133 @@ import {
 
 let bootstrapPromise: Promise<void> | null = null;
 
+const INIT_SCHEMA_SQL = `
+DO $$ BEGIN CREATE TYPE "public"."agent_status" AS ENUM('online', 'away', 'offline'); EXCEPTION WHEN duplicate_object THEN null; END $$;
+DO $$ BEGIN CREATE TYPE "public"."conversation_channel" AS ENUM('web_chat', 'email'); EXCEPTION WHEN duplicate_object THEN null; END $$;
+DO $$ BEGIN CREATE TYPE "public"."conversation_status" AS ENUM('open', 'pending', 'resolved', 'closed'); EXCEPTION WHEN duplicate_object THEN null; END $$;
+DO $$ BEGIN CREATE TYPE "public"."ai_handoff_reason" AS ENUM('explicit_request', 'low_confidence', 'negative_sentiment', 'max_turns', 'manual'); EXCEPTION WHEN duplicate_object THEN null; END $$;
+DO $$ BEGIN CREATE TYPE "public"."conversation_priority" AS ENUM('low', 'normal', 'high', 'urgent'); EXCEPTION WHEN duplicate_object THEN null; END $$;
+DO $$ BEGIN CREATE TYPE "public"."message_sender_type" AS ENUM('contact', 'agent', 'ai', 'system'); EXCEPTION WHEN duplicate_object THEN null; END $$;
+DO $$ BEGIN CREATE TYPE "public"."user_role" AS ENUM('admin', 'agent'); EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+CREATE TABLE IF NOT EXISTS "websites" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "name" text NOT NULL,
+  "slug" text NOT NULL UNIQUE,
+  "domain" text NOT NULL,
+  "site_key" text NOT NULL UNIQUE,
+  "support_email" text NOT NULL,
+  "email_provider_override" text,
+  "widget_theme" jsonb DEFAULT '{"primaryColor":"#2563eb","accentColor":"#1d4ed8","position":"bottom-right","greeting":"Hi there! How can we help you today?","offlineMessage":"We''re currently offline. Leave your email and we''ll reply shortly."}'::jsonb NOT NULL,
+  "ai_config" jsonb DEFAULT '{"enabled":true,"personaName":"Support Assistant","systemInstructions":"Be helpful, concise, and escalate to a human agent if unsure.","maxTurnsBeforeHandoff":5,"autoReplyEmail":false}'::jsonb NOT NULL,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS "users" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "email" text NOT NULL UNIQUE,
+  "name" text NOT NULL,
+  "password_hash" text NOT NULL,
+  "role" "user_role" DEFAULT 'agent' NOT NULL,
+  "status" "agent_status" DEFAULT 'offline' NOT NULL,
+  "avatar_url" text,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS "contacts" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "email" text UNIQUE,
+  "name" text,
+  "phone" text,
+  "custom_attributes" jsonb DEFAULT '{}'::jsonb,
+  "last_seen_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS "conversations" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "ticket_number" serial NOT NULL,
+  "website_id" uuid NOT NULL REFERENCES "public"."websites"("id") ON DELETE cascade,
+  "contact_id" uuid NOT NULL REFERENCES "public"."contacts"("id") ON DELETE cascade,
+  "assigned_agent_id" uuid REFERENCES "public"."users"("id") ON DELETE set null,
+  "channel" "conversation_channel" NOT NULL,
+  "status" "conversation_status" DEFAULT 'open' NOT NULL,
+  "priority" "conversation_priority" DEFAULT 'normal' NOT NULL,
+  "ai_active" boolean DEFAULT false NOT NULL,
+  "subject" text,
+  "csat_score" integer,
+  "csat_comment" text,
+  "first_response_at" timestamp with time zone,
+  "resolved_at" timestamp with time zone,
+  "sla_due_at" timestamp with time zone,
+  "last_message_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS "messages" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "conversation_id" uuid NOT NULL REFERENCES "public"."conversations"("id") ON DELETE cascade,
+  "sender_type" "message_sender_type" NOT NULL,
+  "sender_id" uuid,
+  "body_text" text NOT NULL,
+  "body_html" text,
+  "is_internal_note" boolean DEFAULT false NOT NULL,
+  "email_message_id" text,
+  "in_reply_to" text,
+  "attachments" jsonb DEFAULT '[]'::jsonb NOT NULL,
+  "metadata" jsonb DEFAULT '{}'::jsonb,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS "tags" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "name" text NOT NULL UNIQUE,
+  "color" text DEFAULT '#64748b' NOT NULL,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS "conversation_tags" (
+  "conversation_id" uuid NOT NULL REFERENCES "public"."conversations"("id") ON DELETE cascade,
+  "tag_id" uuid NOT NULL REFERENCES "public"."tags"("id") ON DELETE cascade,
+  PRIMARY KEY("conversation_id", "tag_id")
+);
+
+CREATE TABLE IF NOT EXISTS "canned_responses" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "website_id" uuid REFERENCES "public"."websites"("id") ON DELETE cascade,
+  "shortcut" text NOT NULL,
+  "title" text NOT NULL,
+  "content" text NOT NULL,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS "ai_handoff_events" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "conversation_id" uuid NOT NULL REFERENCES "public"."conversations"("id") ON DELETE cascade,
+  "reason" "ai_handoff_reason" NOT NULL,
+  "summary" text NOT NULL,
+  "ai_turns_count" integer DEFAULT 0 NOT NULL,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS "contacts_email_idx" ON "contacts" USING btree ("email");
+CREATE INDEX IF NOT EXISTS "conversations_website_status_idx" ON "conversations" USING btree ("website_id","status");
+CREATE INDEX IF NOT EXISTS "conversations_assigned_idx" ON "conversations" USING btree ("assigned_agent_id");
+CREATE INDEX IF NOT EXISTS "conversations_last_msg_idx" ON "conversations" USING btree ("last_message_at");
+CREATE INDEX IF NOT EXISTS "messages_conversation_created_idx" ON "messages" USING btree ("conversation_id","created_at");
+CREATE INDEX IF NOT EXISTS "messages_email_msg_id_idx" ON "messages" USING btree ("email_message_id");
+`;
+
 /**
- * Runs Drizzle SQL migrations and seeds initial sample data if the database is empty.
- * Safe to call multiple times (idempotent).
+ * Ensures PostgreSQL schema exists and seeds initial sample data if the database is empty.
+ * Safe to call multiple times (idempotent) and has zero external file dependencies.
  */
-export function bootstrapDatabase(migrationsFolder: string): Promise<void> {
+export function bootstrapDatabase(): Promise<void> {
   if (!bootstrapPromise) {
-    bootstrapPromise = runBootstrap(migrationsFolder).catch((err) => {
+    bootstrapPromise = runBootstrap().catch((err) => {
       bootstrapPromise = null;
       throw err;
     });
@@ -28,8 +148,8 @@ export function bootstrapDatabase(migrationsFolder: string): Promise<void> {
   return bootstrapPromise;
 }
 
-async function runBootstrap(migrationsFolder: string): Promise<void> {
-  await migrate(db, { migrationsFolder });
+async function runBootstrap(): Promise<void> {
+  await pool.query(INIT_SCHEMA_SQL);
 
   const [{ value: websiteCount }] = await db
     .select({ value: count() })
