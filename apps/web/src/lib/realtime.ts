@@ -1,0 +1,102 @@
+import type { WebSocket } from "ws";
+
+export type RealtimeEvent =
+  | {
+      type: "message:new";
+      conversationId: string;
+      message: {
+        id: string;
+        senderType: "contact" | "agent" | "ai" | "system";
+        bodyText: string;
+        isInternalNote: boolean;
+        createdAt: string;
+      };
+    }
+  | {
+      type: "conversation:new";
+      conversation: Record<string, unknown>;
+    }
+  | {
+      type: "typing";
+      conversationId: string;
+      senderType: "contact" | "agent";
+      isTyping: boolean;
+    }
+  | {
+      type: "conversation:updated";
+      conversationId: string;
+      status?: string;
+    };
+
+class RealtimeHub {
+  private agents = new Set<WebSocket>();
+  private conversationRooms = new Map<string, Set<WebSocket>>();
+
+  addAgent(ws: WebSocket) {
+    this.agents.add(ws);
+  }
+
+  removeSocket(ws: WebSocket) {
+    this.agents.delete(ws);
+    for (const [convId, clients] of this.conversationRooms.entries()) {
+      clients.delete(ws);
+      if (clients.size === 0) {
+        this.conversationRooms.delete(convId);
+      }
+    }
+  }
+
+  joinConversation(conversationId: string, ws: WebSocket) {
+    let room = this.conversationRooms.get(conversationId);
+    if (!room) {
+      room = new Set<WebSocket>();
+      this.conversationRooms.set(conversationId, room);
+    }
+    room.add(ws);
+  }
+
+  broadcastToAgents(event: RealtimeEvent) {
+    const payload = JSON.stringify(event);
+    for (const ws of this.agents) {
+      if (ws.readyState === 1) {
+        ws.send(payload);
+      }
+    }
+  }
+
+  broadcastToConversation(conversationId: string, event: RealtimeEvent) {
+    const payload = JSON.stringify(event);
+    const room = this.conversationRooms.get(conversationId);
+    if (room) {
+      for (const ws of room) {
+        if (ws.readyState === 1) {
+          ws.send(payload);
+        }
+      }
+    }
+    // Also notify all connected agent inbox clients (skipping internal notes for visitors)
+    for (const ws of this.agents) {
+      if (ws.readyState === 1) {
+        ws.send(payload);
+      }
+    }
+  }
+
+  broadcastToVisitorsOnly(conversationId: string, event: RealtimeEvent) {
+    const payload = JSON.stringify(event);
+    const room = this.conversationRooms.get(conversationId);
+    if (!room) return;
+    for (const ws of room) {
+      if (ws.readyState === 1) {
+        ws.send(payload);
+      }
+    }
+  }
+}
+
+const globalForRealtime = globalThis as unknown as {
+  __realtimeHub?: RealtimeHub;
+};
+
+export const realtimeHub = globalForRealtime.__realtimeHub ?? new RealtimeHub();
+globalForRealtime.__realtimeHub = realtimeHub;

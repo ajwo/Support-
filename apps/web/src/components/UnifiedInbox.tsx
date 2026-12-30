@@ -1,16 +1,19 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   Bot,
   CheckCircle2,
   Clock,
+  ExternalLink,
   Globe,
   Inbox,
   Mail,
   MessageSquare,
   Search,
   Send,
+  Settings,
   StickyNote,
   Tag,
   User,
@@ -73,6 +76,116 @@ export function UnifiedInbox({
   const [replyText, setReplyText] = useState("");
   const [isInternalNote, setIsInternalNote] = useState(false);
   const [sending, setSending] = useState(false);
+  const [wsConnected, setWsConnected] = useState(false);
+  const [typingByConv, setTypingByConv] = useState<Record<string, boolean>>({});
+  const wsRef = useRef<WebSocket | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (usingDemoData) return;
+
+    let closed = false;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
+    function connect() {
+      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+      const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        setWsConnected(true);
+        ws.send(JSON.stringify({ type: "agent:subscribe" }));
+      };
+
+      ws.onmessage = (ev) => {
+        try {
+          const data = JSON.parse(ev.data) as {
+            type: string;
+            conversationId?: string;
+            conversation?: InboxConversation;
+            message?: InboxMessage;
+            senderType?: "contact" | "agent";
+            isTyping?: boolean;
+            status?: InboxConversation["status"];
+          };
+
+          if (data.type === "conversation:new" && data.conversation) {
+            const incoming = data.conversation;
+            setConversations((prev) => {
+              if (prev.some((c) => c.id === incoming.id)) return prev;
+              return [incoming, ...prev];
+            });
+          } else if (data.type === "message:new" && data.conversationId && data.message) {
+            const convId = data.conversationId;
+            const msg = data.message;
+            setConversations((prev) => {
+              const updated = prev.map((c) => {
+                if (c.id !== convId) return c;
+                const alreadyExists = c.messages.some(
+                  (m) =>
+                    m.id === msg.id ||
+                    (m.id.startsWith("temp-") &&
+                      m.bodyText === msg.bodyText &&
+                      m.senderType === msg.senderType)
+                );
+                const nextMessages = alreadyExists
+                  ? c.messages.map((m) =>
+                      m.id.startsWith("temp-") &&
+                      m.bodyText === msg.bodyText &&
+                      m.senderType === msg.senderType
+                        ? msg
+                        : m
+                    )
+                  : [...c.messages, msg];
+                return {
+                  ...c,
+                  status: msg.senderType === "contact" ? "open" : c.status,
+                  messages: nextMessages,
+                  lastMessageAt: msg.createdAt,
+                };
+              });
+              return [...updated].sort(
+                (a, b) =>
+                  new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime()
+              );
+            });
+            setTypingByConv((prev) => ({ ...prev, [convId]: false }));
+          } else if (
+            data.type === "typing" &&
+            data.conversationId &&
+            data.senderType === "contact"
+          ) {
+            const convId = data.conversationId;
+            setTypingByConv((prev) => ({ ...prev, [convId]: Boolean(data.isTyping) }));
+          } else if (data.type === "conversation:updated" && data.conversationId && data.status) {
+            const convId = data.conversationId;
+            const status = data.status;
+            setConversations((prev) =>
+              prev.map((c) => (c.id === convId ? { ...c, status } : c))
+            );
+          }
+        } catch {
+          // ignore malformed event
+        }
+      };
+
+      ws.onclose = () => {
+        setWsConnected(false);
+        wsRef.current = null;
+        if (!closed) {
+          reconnectTimer = setTimeout(connect, 3000);
+        }
+      };
+    }
+
+    connect();
+
+    return () => {
+      closed = true;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      wsRef.current?.close();
+    };
+  }, [usingDemoData]);
 
   const filtered = useMemo(() => {
     return conversations.filter((c) => {
@@ -96,10 +209,27 @@ export function UnifiedInbox({
     [conversations, selectedId, filtered]
   );
 
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [active?.id, active?.messages.length]);
+
+  function sendTypingSignal(isTyping: boolean) {
+    if (!active || isInternalNote || !wsRef.current || wsRef.current.readyState !== 1) return;
+    wsRef.current.send(
+      JSON.stringify({
+        type: "typing",
+        conversationId: active.id,
+        senderType: "agent",
+        isTyping,
+      })
+    );
+  }
+
   async function handleSend(e: React.FormEvent) {
     e.preventDefault();
     if (!active || !replyText.trim() || sending) return;
     setSending(true);
+    sendTypingSignal(false);
 
     const optimisticMsg: InboxMessage = {
       id: `temp-${Date.now()}`,
@@ -140,12 +270,23 @@ export function UnifiedInbox({
     setSending(false);
   }
 
-  function handleResolveToggle() {
+  async function handleResolveToggle() {
     if (!active) return;
     const nextStatus = active.status === "resolved" ? "open" : "resolved";
     setConversations((prev) =>
       prev.map((c) => (c.id === active.id ? { ...c, status: nextStatus } : c))
     );
+    if (!usingDemoData) {
+      try {
+        await fetch(`/api/conversations/${active.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: nextStatus }),
+        });
+      } catch (err) {
+        console.error("Failed to update status:", err);
+      }
+    }
   }
 
   return (
@@ -167,7 +308,23 @@ export function UnifiedInbox({
           )}
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
+          <Link
+            href="/websites"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          >
+            <Settings className="h-3.5 w-3.5 text-slate-500" />
+            Websites &amp; Widget
+          </Link>
+          <Link
+            href="/widget-demo"
+            target="_blank"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            Test Live Widget
+          </Link>
+
           <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs">
             <Globe className="h-3.5 w-3.5 text-slate-500" />
             <select
@@ -183,9 +340,19 @@ export function UnifiedInbox({
               ))}
             </select>
           </div>
-          <div className="flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" />
-            Agent Online
+          <div
+            className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
+              wsConnected
+                ? "bg-emerald-50 text-emerald-700"
+                : "bg-slate-100 text-slate-600"
+            }`}
+          >
+            <span
+              className={`h-2 w-2 rounded-full ${
+                wsConnected ? "bg-emerald-500" : "bg-slate-400"
+              }`}
+            />
+            {wsConnected ? "Live" : "Offline"}
           </div>
         </div>
       </header>
@@ -380,6 +547,12 @@ export function UnifiedInbox({
                     </div>
                   );
                 })}
+                {typingByConv[active.id] && (
+                  <div className="text-xs italic text-slate-500">
+                    {active.contact.name || "Visitor"} is typing...
+                  </div>
+                )}
+                <div ref={messagesEndRef} />
               </div>
 
               {/* Composer */}
@@ -417,7 +590,10 @@ export function UnifiedInbox({
                   <textarea
                     rows={2}
                     value={replyText}
-                    onChange={(e) => setReplyText(e.target.value)}
+                    onChange={(e) => {
+                      setReplyText(e.target.value);
+                      sendTypingSignal(e.target.value.length > 0);
+                    }}
                     placeholder={
                       isInternalNote
                         ? "Add a private note for your team..."

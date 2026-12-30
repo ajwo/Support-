@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, conversations, messages } from "@support/db";
 import { asc, eq } from "drizzle-orm";
+import { realtimeHub } from "@/lib/realtime";
 
 export async function GET(
   _req: NextRequest,
@@ -56,6 +57,24 @@ export async function POST(
         updatedAt: now,
       })
       .where(eq(conversations.id, id));
+
+    const event = {
+      type: "message:new" as const,
+      conversationId: id,
+      message: {
+        id: created.id,
+        senderType: created.senderType,
+        bodyText: created.bodyText,
+        isInternalNote: created.isInternalNote,
+        createdAt: created.createdAt.toISOString(),
+      },
+    };
+
+    if (created.isInternalNote) {
+      realtimeHub.broadcastToAgents(event);
+    } else {
+      realtimeHub.broadcastToConversation(id, event);
+    }
 
     return NextResponse.json({ message: created }, { status: 201 });
   } catch (error) {
