@@ -1041,12 +1041,17 @@ export function UnifiedInbox({
                 const lastPublicMsg = [...conv.messages]
                   .reverse()
                   .find((m) => !m.isInternalNote);
-                const previewText =
+                const rawPreviewText =
                   conv.channel === "web_chat"
                     ? latestCustomerMsg?.bodyText ??
                       lastPublicMsg?.bodyText ??
                       "New live chat"
                     : lastPublicMsg?.bodyText ?? "";
+                const previewText = rawPreviewText
+                  .replace(/\[cid:[^\]]*\]?/gi, " ")
+                  .replace(/<[^>]+>/g, " ")
+                  .replace(/\s+/g, " ")
+                  .trim();
 
                 return (
                   <button
