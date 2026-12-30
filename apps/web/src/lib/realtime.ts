@@ -101,6 +101,17 @@ class RealtimeHub {
       }
     }
   }
+
+  hasActiveVisitor(conversationId: string): boolean {
+    const room = this.conversationRooms.get(conversationId);
+    if (!room) return false;
+    for (const ws of room) {
+      if (ws.readyState === 1) {
+        return true;
+      }
+    }
+    return false;
+  }
 }
 
 const globalForRealtime = globalThis as unknown as {

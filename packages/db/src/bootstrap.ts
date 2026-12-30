@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS "websites" (
   "domain" text NOT NULL,
   "site_key" text NOT NULL UNIQUE,
   "support_email" text NOT NULL,
+  "inbound_email" text,
   "label_name" text,
   "label_color" text DEFAULT '#475569' NOT NULL,
   "email_provider_override" text,
@@ -46,6 +47,7 @@ CREATE TABLE IF NOT EXISTS "websites" (
   "updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 
+ALTER TABLE "websites" ADD COLUMN IF NOT EXISTS "inbound_email" text;
 ALTER TABLE "websites" ADD COLUMN IF NOT EXISTS "label_name" text;
 ALTER TABLE "websites" ADD COLUMN IF NOT EXISTS "label_color" text DEFAULT '#475569' NOT NULL;
 

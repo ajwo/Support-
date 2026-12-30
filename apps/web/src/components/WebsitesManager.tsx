@@ -36,6 +36,7 @@ export interface WebsiteRow {
   domain: string;
   siteKey: string;
   supportEmail: string;
+  inboundEmail?: string | null;
   labelName: string | null;
   labelColor: string;
   widgetTheme: WidgetThemeConfig;
@@ -84,6 +85,7 @@ export function WebsitesManager({
   const [draftTheme, setDraftTheme] = useState<WidgetThemeConfig | null>(null);
   const [draftLabelName, setDraftLabelName] = useState("");
   const [draftLabelColor, setDraftLabelColor] = useState("#475569");
+  const [draftInboundEmail, setDraftInboundEmail] = useState("");
   const [savingTheme, setSavingTheme] = useState(false);
   const [savedThemeId, setSavedThemeId] = useState<string | null>(null);
 
@@ -166,6 +168,7 @@ export function WebsitesManager({
     setDraftTheme({ ...site.widgetTheme });
     setDraftLabelName(site.labelName ?? "");
     setDraftLabelColor(site.labelColor || "#475569");
+    setDraftInboundEmail(site.inboundEmail ?? "");
   }
 
   async function handleSaveTheme(siteId: string) {
@@ -176,6 +179,7 @@ export function WebsitesManager({
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          inboundEmail: draftInboundEmail.trim() || null,
           labelName: draftLabelName.trim() || null,
           labelColor: draftLabelColor,
           widgetTheme: draftTheme,
@@ -800,7 +804,20 @@ export function WebsitesManager({
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-2">
+                          <div>
+                        <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                          Resend Inbound Email Alias (forward Office 365 emails here)
+                        </label>
+                        <input
+                          type="email"
+                          value={draftInboundEmail}
+                          onChange={(e) => setDraftInboundEmail(e.target.value)}
+                          placeholder="e.g. ecardshak@uatiomela.resend.app"
+                          className="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                        />
+                      </div>
+
+                      <div className="flex items-center gap-2">
                             <button
                               type="button"
                               disabled={savingTheme}

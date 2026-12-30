@@ -146,8 +146,61 @@ export function UnifiedInbox({
   const [leftWidth, setLeftWidth] = useState(320);
   const [rightWidth, setRightWidth] = useState(288);
   const [draggingPane, setDraggingPane] = useState<"left" | "right" | null>(null);
+  const [composeOpen, setComposeOpen] = useState(false);
+  const [composeWebsiteId, setComposeWebsiteId] = useState(websites[0]?.id ?? "");
+  const [composeTo, setComposeTo] = useState("");
+  const [composeName, setComposeName] = useState("");
+  const [composeSubject, setComposeSubject] = useState("");
+  const [composeBody, setComposeBody] = useState("");
+  const [composing, setComposing] = useState(false);
+  const [composeError, setComposeError] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+  async function handleComposeEmail(e: React.FormEvent) {
+    e.preventDefault();
+    if (!composeWebsiteId || !composeTo.trim() || !composeSubject.trim() || !composeBody.trim()) {
+      setComposeError("Please fill in website, recipient email, subject, and message.");
+      return;
+    }
+    setComposing(true);
+    setComposeError(null);
+    try {
+      const res = await fetch("/api/conversations/email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          websiteId: composeWebsiteId,
+          toEmail: composeTo.trim(),
+          customerName: composeName.trim() || undefined,
+          subject: composeSubject.trim(),
+          bodyText: composeBody.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setComposeError(data.error || "Failed to send email");
+        return;
+      }
+      if (data.conversation) {
+        setConversations((prev) =>
+          prev.some((c) => c.id === data.conversation.id)
+            ? prev
+            : [data.conversation, ...prev]
+        );
+        setSelectedId(data.conversation.id);
+      }
+      setComposeOpen(false);
+      setComposeTo("");
+      setComposeName("");
+      setComposeSubject("");
+      setComposeBody("");
+    } catch {
+      setComposeError("Network error while sending email");
+    } finally {
+      setComposing(false);
+    }
+  }
 
   useEffect(() => {
     const savedLeft = localStorage.getItem("emfin_left_pane_width");
@@ -713,6 +766,22 @@ export function UnifiedInbox({
             <span className="hidden text-xs font-medium text-slate-600 dark:text-slate-300 sm:inline">
               {currentUser.name}
             </span>
+          )}
+          {websites.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                if (!composeWebsiteId && websites[0]) {
+                  setComposeWebsiteId(websites[0].id);
+                }
+                setComposeError(null);
+                setComposeOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-700"
+            >
+              <Mail className="h-3.5 w-3.5" />
+              Compose Email
+            </button>
           )}
           <Link
             href="/websites"
@@ -1477,6 +1546,127 @@ export function UnifiedInbox({
           </>
         )}
       </div>
+
+      {composeOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-800 dark:bg-slate-900">
+            <div className="mb-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Mail className="h-4 w-4 text-blue-600" />
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Compose New Email
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setComposeOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleComposeEmail} className="space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  From Website
+                </label>
+                <select
+                  value={composeWebsiteId}
+                  onChange={(e) => setComposeWebsiteId(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                >
+                  {websites.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name} ({w.supportEmail})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                    To Email
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={composeTo}
+                    onChange={(e) => setComposeTo(e.target.value)}
+                    placeholder="customer@example.com"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Customer Name (optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={composeName}
+                    onChange={(e) => setComposeName(e.target.value)}
+                    placeholder="Jane Doe"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  Subject
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={composeSubject}
+                  onChange={(e) => setComposeSubject(e.target.value)}
+                  placeholder="Regarding your order..."
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  Message
+                </label>
+                <textarea
+                  rows={5}
+                  required
+                  value={composeBody}
+                  onChange={(e) => setComposeBody(e.target.value)}
+                  placeholder="Write your email message..."
+                  className="w-full resize-y rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-800 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                />
+              </div>
+
+              {composeError && (
+                <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                  {composeError}
+                </p>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setComposeOpen(false)}
+                  className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={composing}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  {composing ? "Sending..." : "Send Email"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

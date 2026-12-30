@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db, conversations, messages } from "@support/db";
-import { asc, eq } from "drizzle-orm";
+import { db, conversations, messages, websites, contacts } from "@support/db";
+import { and, asc, desc, eq, isNotNull } from "drizzle-orm";
+import { getEmailTransport } from "@support/email";
 import { realtimeHub } from "@/lib/realtime";
 import { getCurrentUser } from "@/lib/auth";
 
@@ -80,6 +81,78 @@ export async function POST(
       realtimeHub.broadcastToAgents(event);
     } else {
       realtimeHub.broadcastToConversation(id, event);
+    }
+
+    // Send outbound email if this is an email ticket or offline web_chat visitor
+    if (!created.isInternalNote) {
+      try {
+        const [conv] = await db
+          .select()
+          .from(conversations)
+          .where(eq(conversations.id, id))
+          .limit(1);
+
+        if (conv) {
+          const isEmailChannel = conv.channel === "email";
+          const isOfflineChat =
+            conv.channel === "web_chat" && !realtimeHub.hasActiveVisitor(id);
+
+          if (isEmailChannel || isOfflineChat) {
+            const [[website], [contact]] = await Promise.all([
+              db.select().from(websites).where(eq(websites.id, conv.websiteId)).limit(1),
+              db.select().from(contacts).where(eq(contacts.id, conv.contactId)).limit(1),
+            ]);
+
+            if (website && contact?.email) {
+              const [prevEmailMsg] = await db
+                .select({ emailMessageId: messages.emailMessageId })
+                .from(messages)
+                .where(
+                  and(
+                    eq(messages.conversationId, id),
+                    isNotNull(messages.emailMessageId)
+                  )
+                )
+                .orderBy(desc(messages.createdAt))
+                .limit(1);
+
+              const transport = getEmailTransport(website.emailProviderOverride);
+              const fromAddress =
+                process.env.EMAIL_FROM_OVERRIDE ||
+                `${website.name} <${website.supportEmail}>`;
+              const replyToAddress = website.inboundEmail || website.supportEmail;
+              const baseSubject =
+                conv.subject || `Support Conversation with ${website.name}`;
+              const subject = baseSubject.includes(`[#${conv.ticketNumber}]`)
+                ? baseSubject
+                : `${baseSubject} [#${conv.ticketNumber}]`;
+
+              const sendResult = await transport.send({
+                from: fromAddress,
+                to: [contact.email],
+                replyTo: replyToAddress,
+                subject,
+                text: `${created.bodyText}\n\n— ${senderName}, ${website.name}`,
+                inReplyTo: prevEmailMsg?.emailMessageId ?? undefined,
+                references: prevEmailMsg?.emailMessageId
+                  ? [prevEmailMsg.emailMessageId]
+                  : undefined,
+              });
+
+              const storedEmailId =
+                sendResult.rfcMessageId || sendResult.providerMessageId;
+              if (storedEmailId) {
+                await db
+                  .update(messages)
+                  .set({ emailMessageId: storedEmailId })
+                  .where(eq(messages.id, created.id));
+              }
+            }
+          }
+        }
+      } catch (emailErr) {
+        console.warn("[Outbound Email Warning] Failed to send email reply:", emailErr);
+      }
     }
 
     return NextResponse.json({ message: { ...created, senderName } }, { status: 201 });
