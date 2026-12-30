@@ -2942,11 +2942,13 @@ export function UnifiedInbox({
                   </div>
                   <button
                     type="submit"
+                    title="Send"
+                    aria-label="Send"
                     disabled={sending || (!replyText.trim() && replyAttachments.length === 0)}
-                    className="inline-flex items-center gap-1.5 self-end rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50"
+                    className="inline-flex shrink-0 items-center justify-center gap-1.5 self-end rounded-lg bg-blue-600 p-2.5 sm:px-4 text-xs font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50"
                   >
-                    <Send className="h-3.5 w-3.5" />
-                    Send
+                    <Send className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                    <span className="hidden sm:inline">Send</span>
                   </button>
                 </div>
 
