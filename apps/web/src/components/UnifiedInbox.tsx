@@ -1663,9 +1663,9 @@ export function UnifiedInbox({
                     <Tag className="h-3 w-3" />
                     Tags
                   </p>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {active.tags.length > 0 ? (
-                      active.tags.map((t) => (
+                  {active.tags.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {active.tags.map((t) => (
                         <span
                           key={t.id}
                           className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300"
@@ -1680,11 +1680,9 @@ export function UnifiedInbox({
                             <X className="h-2.5 w-2.5" />
                           </button>
                         </span>
-                      ))
-                    ) : (
-                      <span className="text-slate-400">No tags</span>
-                    )}
-                  </div>
+                      ))}
+                    </div>
+                  )}
 
                   {/* Filterable Tag Suggestions Combobox */}
                   <div className="relative mt-2">
