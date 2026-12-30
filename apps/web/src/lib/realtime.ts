@@ -9,6 +9,7 @@ export type RealtimeEvent =
         senderType: "contact" | "agent" | "ai" | "system";
         senderName?: string | null;
         bodyText: string;
+        bodyHtml?: string | null;
         isInternalNote: boolean;
         createdAt: string;
       };

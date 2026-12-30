@@ -199,6 +199,7 @@ export default async function HomePage() {
                 ? agentNameMap.get(m.senderId) ?? "Agent"
                 : null,
             bodyText: m.bodyText,
+            bodyHtml: m.bodyHtml,
             isInternalNote: m.isInternalNote,
             createdAt: m.createdAt.toISOString(),
           })),

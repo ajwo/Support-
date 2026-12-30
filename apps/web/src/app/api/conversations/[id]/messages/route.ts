@@ -4,6 +4,7 @@ import { and, asc, desc, eq, isNotNull } from "drizzle-orm";
 import { getEmailTransport } from "@support/email";
 import { realtimeHub } from "@/lib/realtime";
 import { getCurrentUser } from "@/lib/auth";
+import { sanitizeRichHtml } from "@/lib/sanitize";
 
 export async function GET(
   _req: NextRequest,
@@ -33,6 +34,7 @@ export async function POST(
     const { id } = await context.params;
     const body = (await req.json()) as {
       bodyText?: string;
+      bodyHtml?: string;
       isInternalNote?: boolean;
       senderId?: string;
     };
@@ -40,6 +42,10 @@ export async function POST(
     if (!body.bodyText?.trim()) {
       return NextResponse.json({ error: "bodyText is required" }, { status: 400 });
     }
+
+    const sanitizedHtml = body.bodyHtml?.trim()
+      ? sanitizeRichHtml(body.bodyHtml)
+      : null;
 
     const senderId = currentUser?.id ?? body.senderId ?? null;
     const senderName = currentUser ? currentUser.chatName || currentUser.name : "Agent";
@@ -51,6 +57,7 @@ export async function POST(
         senderType: "agent",
         senderId,
         bodyText: body.bodyText.trim(),
+        bodyHtml: sanitizedHtml,
         isInternalNote: Boolean(body.isInternalNote),
       })
       .returning();
@@ -72,6 +79,7 @@ export async function POST(
         senderType: created.senderType,
         senderName,
         bodyText: created.bodyText,
+        bodyHtml: created.bodyHtml,
         isInternalNote: created.isInternalNote,
         createdAt: created.createdAt.toISOString(),
       },
@@ -133,6 +141,9 @@ export async function POST(
                 replyTo: replyToAddress,
                 subject,
                 text: `${created.bodyText}\n\n— ${senderName}, ${website.name}`,
+                html: sanitizedHtml
+                  ? `${sanitizedHtml}<p style="margin-top:16px;color:#64748b;font-size:13px;">— ${senderName}, ${website.name}</p>`
+                  : undefined,
                 inReplyTo: prevEmailMsg?.emailMessageId ?? undefined,
                 references: prevEmailMsg?.emailMessageId
                   ? [prevEmailMsg.emailMessageId]
