@@ -1806,9 +1806,9 @@ export function UnifiedInbox({
                 }`}
               >
                 <Globe className="h-3 w-3 shrink-0" />
-                <span className="max-w-[110px] truncate">
+                <span className="max-w-[90px] truncate">
                   {selectedWebsiteIds.length === 0
-                    ? "All Websites"
+                    ? "All"
                     : selectedWebsiteIds.length === 1
                     ? websites.find((w) => w.id === selectedWebsiteIds[0])?.name ||
                       "1 Site"
@@ -1818,7 +1818,7 @@ export function UnifiedInbox({
               </button>
 
               {websiteMenuOpen && (
-                <div className="absolute right-0 z-30 mt-1 w-56 rounded-lg border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-800">
+                <div className="absolute right-0 z-30 mt-1 w-56 max-w-[calc(100vw-1rem)] rounded-lg border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-800 md:left-0 md:right-auto">
                   <button
                     type="button"
                     onClick={() => setSelectedWebsiteIds([])}
