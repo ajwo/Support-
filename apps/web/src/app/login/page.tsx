@@ -42,12 +42,12 @@ export default function LoginPage() {
         <div className="flex items-center gap-3">
           <img
             src="/logo.webp"
-            alt="Emfin Support Desk"
+            alt="Emfin Loop"
             className="h-9 w-9 rounded-lg object-contain"
           />
           <div>
             <h1 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              Emfin Support Desk
+              Emfin Loop
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Sign in to access your support inbox

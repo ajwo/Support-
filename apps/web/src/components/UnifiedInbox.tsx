@@ -1018,7 +1018,7 @@ export function UnifiedInbox({
 
   useEffect(() => {
     document.title =
-      unreadCount > 0 ? `(${unreadCount}) Emfin Support Desk` : "Emfin Support Desk";
+      unreadCount > 0 ? `(${unreadCount}) Emfin Loop` : "Emfin Loop";
   }, [unreadCount]);
 
   useEffect(() => {
@@ -1486,15 +1486,15 @@ export function UnifiedInbox({
         <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
           <img
             src="/logo.webp"
-            alt="Emfin Support Desk"
+            alt="Emfin Loop"
             className="h-8 w-8 shrink-0 rounded-lg object-contain"
           />
           <div className="min-w-0">
             <h1 className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Emfin Support Desk
+              Emfin Loop
             </h1>
             <p className="hidden text-xs text-slate-500 dark:text-slate-400 sm:block">
-              Unified Chat &amp; Email Inbox
+              Unified messaging
             </p>
           </div>
           {usingDemoData && (

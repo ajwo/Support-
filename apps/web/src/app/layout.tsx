@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Emfin Support Desk — Unified Live Chat & Ticketing",
+  title: "Emfin Loop — Unified messaging",
   description: "Multi-website customer support inbox with AI first-responder and email ticketing.",
   icons: {
     icon: [{ url: "/logo.webp", type: "image/webp" }],

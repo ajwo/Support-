@@ -30,7 +30,7 @@ export default async function WidgetDemoPage({
         </p>
 
         <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm text-slate-700 dark:text-slate-300">
-          <li>Keep your Emfin Support Desk inbox open in another tab.</li>
+          <li>Keep your Emfin Loop inbox open in another tab.</li>
           <li>Click the blue chat bubble in the bottom-right corner of this page.</li>
           <li>Send a message—it will appear in your inbox in real time!</li>
         </ol>
