@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   ChevronDown,
   Clock,
-  ExternalLink,
   Globe,
   Inbox,
   Mail,
@@ -702,31 +701,8 @@ export function UnifiedInbox({
             <Settings className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
             Settings
           </Link>
-          <Link
-            href="/widget-demo"
-            target="_blank"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60"
-          >
-            <ExternalLink className="h-3.5 w-3.5" />
-            Test Live Widget
-          </Link>
 
           <ThemeToggle />
-
-          <div
-            className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
-              wsConnected
-                ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
-                : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
-            }`}
-          >
-            <span
-              className={`h-2 w-2 rounded-full ${
-                wsConnected ? "bg-emerald-500" : "bg-slate-400"
-              }`}
-            />
-            {wsConnected ? "Live" : "Offline"}
-          </div>
         </div>
       </header>
 
