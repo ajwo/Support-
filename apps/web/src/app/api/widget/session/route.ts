@@ -84,6 +84,12 @@ export async function POST(req: NextRequest) {
         .where(eq(contacts.email, cleanEmail));
       if (foundContact) {
         contactId = foundContact.id;
+        if (body.visitorName?.trim() && foundContact.name !== body.visitorName.trim()) {
+          await db
+            .update(contacts)
+            .set({ name: body.visitorName.trim(), lastSeenAt: new Date() })
+            .where(eq(contacts.id, foundContact.id));
+        }
       } else {
         const [createdContact] = await db
           .insert(contacts)

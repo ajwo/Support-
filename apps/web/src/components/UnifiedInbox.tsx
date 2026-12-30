@@ -509,9 +509,17 @@ export function UnifiedInbox({
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
-                        {conv.contact.name || conv.contact.email || "Visitor"}
-                      </span>
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <span
+                          className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold text-white"
+                          style={{ backgroundColor: conv.website.labelColor || "#475569" }}
+                        >
+                          {conv.website.labelName || conv.website.name}
+                        </span>
+                        <span className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
+                          {conv.contact.name || conv.contact.email || "Visitor"}
+                        </span>
+                      </div>
                       <span className="shrink-0 text-[11px] text-slate-400">
                         #{conv.ticketNumber}
                       </span>
@@ -541,12 +549,6 @@ export function UnifiedInbox({
                           <Mail className="h-2.5 w-2.5" />
                         )}
                         {conv.channel === "web_chat" ? "Chat" : "Email"}
-                      </span>
-                      <span
-                        className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-white"
-                        style={{ backgroundColor: conv.website.labelColor || "#475569" }}
-                      >
-                        {conv.website.labelName || conv.website.name}
                       </span>
                       {conv.aiActive && (
                         <span className="inline-flex items-center gap-0.5 rounded bg-purple-50 px-1.5 py-0.5 text-[10px] font-medium text-purple-700 dark:bg-purple-950/60 dark:text-purple-300">
