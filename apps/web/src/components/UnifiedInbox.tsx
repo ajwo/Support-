@@ -1230,7 +1230,7 @@ export function UnifiedInbox({
                               </>
                             ) : isContact ? (
                               <span className="inline-flex items-center gap-1">
-                                <span>{active.contact.name || "Customer"}</span>
+                                <span>{active.contact.name || active.contact.email || "Customer"}</span>
                                 <CountryFlag code={active.contact.countryCode} />
                                 {active.contact.isStarred && (
                                   <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
@@ -1445,7 +1445,7 @@ export function UnifiedInbox({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                        {active.contact.name || "Anonymous Visitor"}
+                        {active.contact.name || active.contact.email || "Anonymous Visitor"}
                       </p>
                       <CountryFlag code={active.contact.countryCode} />
                       <button

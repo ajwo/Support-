@@ -149,13 +149,14 @@ export async function POST(req: NextRequest) {
         })
         .returning();
     } else {
-      await db
+      [contact] = await db
         .update(contacts)
         .set({
           lastSeenAt: now,
           ...(contact.name ? {} : { name: inbound.fromName ?? null }),
         })
-        .where(eq(contacts.id, contact.id));
+        .where(eq(contacts.id, contact.id))
+        .returning();
     }
 
     // Thread matching: In-Reply-To / References -> [#ticketNumber] -> new conversation

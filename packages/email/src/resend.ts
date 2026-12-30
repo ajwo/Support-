@@ -72,10 +72,19 @@ export class ResendTransport implements EmailTransport {
   async parseInboundWebhook(payload: unknown): Promise<NormalizedInboundEmail> {
     const raw = (payload as { data?: Record<string, unknown> })?.data ?? (payload as Record<string, unknown>);
     const textBody = String(raw.text ?? "");
-    const fromRaw = String(raw.from ?? "");
-    const match = fromRaw.match(/^(?:"?([^"]*)"?\s)?<?([^<>]+@[^<>]+)>?$/);
-    const fromName = match?.[1]?.trim() || undefined;
-    const fromEmail = (match?.[2] ?? fromRaw).trim().toLowerCase();
+
+    const rawHeaders = (raw.headers as Record<string, string> | undefined) ?? {};
+    const headersObj: Record<string, string> = {};
+    for (const [k, v] of Object.entries(rawHeaders)) {
+      if (typeof v === "string") {
+        headersObj[k.toLowerCase()] = v;
+      }
+    }
+
+    const fromRaw = String(headersObj["from"] || raw.from || "");
+    const match = fromRaw.match(/^(?:"?([^"]*)"?\s*)?<([^<>]+@[^<>]+)>$/);
+    const fromName = match?.[1]?.trim().replace(/^"|"$/g, "") || undefined;
+    const fromEmail = (match?.[2] ?? String(raw.from ?? fromRaw)).trim().toLowerCase();
 
     const toRawList = Array.isArray(raw.to) ? raw.to.map(String) : [String(raw.to ?? "")];
     const toEmails = toRawList
@@ -85,8 +94,7 @@ export class ResendTransport implements EmailTransport {
       })
       .filter(Boolean);
 
-    const headersObj = (raw.headers as Record<string, string> | undefined) ?? {};
-    const referencesRaw = headersObj["references"] ?? headersObj["References"] ?? "";
+    const referencesRaw = headersObj["references"] ?? "";
 
     return {
       provider: "resend",
@@ -97,8 +105,8 @@ export class ResendTransport implements EmailTransport {
       textBody,
       strippedReplyText: stripQuotedReply(textBody),
       htmlBody: raw.html ? String(raw.html) : undefined,
-      messageId: headersObj["message-id"] ?? headersObj["Message-ID"] ?? (raw.message_id ? String(raw.message_id) : undefined),
-      inReplyTo: headersObj["in-reply-to"] ?? headersObj["In-Reply-To"],
+      messageId: headersObj["message-id"] ?? (raw.message_id ? String(raw.message_id) : undefined),
+      inReplyTo: headersObj["in-reply-to"],
       references: referencesRaw ? referencesRaw.split(/\s+/).filter(Boolean) : [],
       attachments: [],
     };
