@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   Bot,
   Check,
+  ChevronDown,
   Code2,
   Copy,
   ExternalLink,
@@ -19,6 +20,7 @@ import {
   Tag,
   Trash2,
   Users,
+  X,
   Zap,
 } from "lucide-react";
 import { AppPageHeader } from "@/components/AppPageHeader";
@@ -102,6 +104,20 @@ export function WebsitesManager({
 }) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<"websites" | "tags" | "macros" | "ai" | "users">("websites");
+  const [showAddForm, setShowAddForm] = useState<{
+    websites: boolean;
+    macros: boolean;
+    ai: boolean;
+    users: boolean;
+  }>({
+    websites: initialWebsites.length === 0,
+    macros: false,
+    ai: false,
+    users: false,
+  });
+  const [expandedAiWebsiteId, setExpandedAiWebsiteId] = useState<string | null>(
+    initialWebsites[0]?.id ?? null
+  );
 
   // Websites state
   const [websites, setWebsites] = useState<WebsiteRow[]>(initialWebsites);
@@ -740,125 +756,142 @@ export function WebsitesManager({
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+    <div className="min-h-screen bg-slate-50 pb-[env(safe-area-inset-bottom)] dark:bg-slate-950">
       <AppPageHeader
         currentUser={currentUser}
         activePage="settings"
         subtitle="Settings & Configuration"
       />
-      <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
-
+      <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
         {/* Settings Navigation Tabs */}
-        <div className="flex gap-2 overflow-x-auto whitespace-nowrap border-b border-slate-200 dark:border-slate-800">
-          <button
-            type="button"
-            onClick={() => setActiveTab("websites")}
-            className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold transition ${
-              activeTab === "websites"
-                ? "border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400"
-                : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-            }`}
-          >
-            <Globe className="h-3.5 w-3.5" />
-            Websites ({websites.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("tags")}
-            className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold transition ${
-              activeTab === "tags"
-                ? "border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400"
-                : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-            }`}
-          >
-            <Tag className="h-3.5 w-3.5" />
-            Tags ({tags.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("macros")}
-            className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold transition ${
-              activeTab === "macros"
-                ? "border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400"
-                : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-            }`}
-          >
-            <Zap className="h-3.5 w-3.5" />
-            Macros ({macros.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("ai")}
-            className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold transition ${
-              activeTab === "ai"
-                ? "border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400"
-                : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-            }`}
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            AI &amp; Knowledge ({knowledge.length})
-          </button>
-          {currentUser?.role === "admin" && (
-            <button
-              type="button"
-              onClick={() => setActiveTab("users")}
-              className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold transition ${
-                activeTab === "users"
-                  ? "border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400"
-                  : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-              }`}
-            >
-              <Users className="h-3.5 w-3.5" />
-              Users ({usersList.length})
-            </button>
-          )}
+        <div className="flex gap-1.5 overflow-x-auto whitespace-nowrap rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          {(
+            [
+              { id: "websites", label: "Websites", icon: Globe, count: websites.length },
+              { id: "tags", label: "Tags", icon: Tag, count: tags.length },
+              { id: "macros", label: "Macros", icon: Zap, count: macros.length },
+              { id: "ai", label: "AI & Knowledge", icon: Sparkles, count: knowledge.length },
+              ...(currentUser?.role === "admin"
+                ? [{ id: "users" as const, label: "Users", icon: Users, count: usersList.length }]
+                : []),
+            ] as Array<{
+              id: "websites" | "tags" | "macros" | "ai" | "users";
+              label: string;
+              icon: typeof Globe;
+              count: number;
+            }>
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                  isActive
+                    ? "bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <span>{tab.label}</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
+                    isActive
+                      ? "bg-blue-100 text-blue-700 dark:bg-blue-900/70 dark:text-blue-200"
+                      : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         {activeTab === "websites" ? (
-          <>
-            {/* Add Website Form */}
-            <form
-              onSubmit={handleCreate}
-              className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
-            >
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Add a New Website
-              </h2>
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Brand Name (e.g. My Shop)"
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                  required
-                />
-                <input
-                  type="text"
-                  value={domain}
-                  onChange={(e) => setDomain(e.target.value)}
-                  placeholder="Domain (e.g. myshop.co.uk)"
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                  required
-                />
-                <input
-                  type="email"
-                  value={supportEmail}
-                  onChange={(e) => setSupportEmail(e.target.value)}
-                  placeholder="Support Email (e.g. help@myshop.co.uk)"
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                  required
-                />
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Connected Websites
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Manage chat widgets, branding, and inbound support email addresses.
+                </p>
               </div>
               <button
-                type="submit"
-                disabled={saving}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                type="button"
+                onClick={() =>
+                  setShowAddForm((prev) => ({ ...prev, websites: !prev.websites }))
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700"
               >
-                <Plus className="h-3.5 w-3.5" />
-                {saving ? "Adding..." : "Add Website"}
+                {showAddForm.websites ? (
+                  <>
+                    <X className="h-3.5 w-3.5" />
+                    Close
+                  </>
+                ) : (
+                  <>
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Website
+                  </>
+                )}
               </button>
-            </form>
+            </div>
+
+            {/* Add Website Form */}
+            {showAddForm.websites && (
+              <form
+                onSubmit={async (e) => {
+                  await handleCreate(e);
+                  setShowAddForm((prev) => ({ ...prev, websites: false }));
+                }}
+                className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+              >
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  New Website
+                </h3>
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <input
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Brand Name (e.g. My Shop)"
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    required
+                  />
+                  <input
+                    type="text"
+                    value={domain}
+                    onChange={(e) => setDomain(e.target.value)}
+                    placeholder="Domain (e.g. myshop.co.uk)"
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    required
+                  />
+                  <input
+                    type="email"
+                    value={supportEmail}
+                    onChange={(e) => setSupportEmail(e.target.value)}
+                    placeholder="Support Email (e.g. help@myshop.co.uk)"
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    required
+                  />
+                </div>
+                <div className="mt-3 flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {saving ? "Adding..." : "Add Website"}
+                  </button>
+                </div>
+              </form>
+            )}
 
             {/* Websites List */}
             <div className="space-y-3">
@@ -1162,112 +1195,124 @@ export function WebsitesManager({
                 })
               )}
             </div>
-          </>
+          </div>
         ) : activeTab === "tags" ? (
           /* Tag Management Screen */
-          <div className="space-y-6">
+          <div className="space-y-5">
             {tagError && (
               <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
                 {tagError}
               </div>
             )}
 
-            {/* Create Tag */}
-            <form
-              onSubmit={handleCreateTag}
-              className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
-            >
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Create New Tag
-              </h2>
-              <div className="mt-3 flex flex-wrap items-center gap-3">
-                <input
-                  type="text"
-                  value={newTagName}
-                  onChange={(e) => setNewTagName(e.target.value)}
-                  placeholder="Tag name (e.g. Premium, Bespoke, Billing)"
-                  className="min-w-[220px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                  required
-                />
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={newTagColor}
-                    onChange={(e) => setNewTagColor(e.target.value)}
-                    className="h-9 w-10 cursor-pointer rounded border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-800"
-                  />
-                  <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
-                    {newTagColor}
-                  </span>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {/* Create Tag */}
+              <form
+                onSubmit={handleCreateTag}
+                className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+              >
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    Create New Tag
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                    Add labels to categorize customers and tickets.
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-center gap-2.5">
+                    <input
+                      type="text"
+                      value={newTagName}
+                      onChange={(e) => setNewTagName(e.target.value)}
+                      placeholder="Tag name (e.g. Premium, Billing)"
+                      className="min-w-[160px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      required
+                    />
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="color"
+                        value={newTagColor}
+                        onChange={(e) => setNewTagColor(e.target.value)}
+                        className="h-9 w-9 cursor-pointer rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-800"
+                      />
+                      <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                        {newTagColor}
+                      </span>
+                    </div>
+                  </div>
                 </div>
-                <button
-                  type="submit"
-                  disabled={creatingTag || !newTagName.trim()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  {creatingTag ? "Creating..." : "Create Tag"}
-                </button>
-              </div>
-            </form>
+                <div className="mt-3 flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={creatingTag || !newTagName.trim()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {creatingTag ? "Creating..." : "Create Tag"}
+                  </button>
+                </div>
+              </form>
 
-            {/* Merge Tags */}
-            <form
-              onSubmit={handleMergeTags}
-              className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
-            >
-              <div className="flex items-center gap-2">
-                <GitMerge className="h-4 w-4 text-slate-500" />
-                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  Merge Tags
-                </h2>
-              </div>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Move all tickets from one tag into another and remove the old tag.
-              </p>
-              <div className="mt-3 flex flex-wrap items-center gap-2.5">
-                <select
-                  value={mergeSourceId}
-                  onChange={(e) => setMergeSourceId(e.target.value)}
-                  className="min-w-[180px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                >
-                  <option value="">Select tag to merge from...</option>
-                  {tags.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name} ({t.usageCount})
-                    </option>
-                  ))}
-                </select>
-                <span className="text-xs font-medium text-slate-400">into</span>
-                <select
-                  value={mergeTargetId}
-                  onChange={(e) => setMergeTargetId(e.target.value)}
-                  className="min-w-[180px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                >
-                  <option value="">Select target tag...</option>
-                  {tags
-                    .filter((t) => t.id !== mergeSourceId)
-                    .map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name} ({t.usageCount})
-                      </option>
-                    ))}
-                </select>
-                <button
-                  type="submit"
-                  disabled={
-                    merging ||
-                    !mergeSourceId ||
-                    !mergeTargetId ||
-                    mergeSourceId === mergeTargetId
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
-                >
-                  <GitMerge className="h-3.5 w-3.5" />
-                  {merging ? "Merging..." : "Merge Tags"}
-                </button>
-              </div>
-            </form>
+              {/* Merge Tags */}
+              <form
+                onSubmit={handleMergeTags}
+                className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <GitMerge className="h-4 w-4 text-slate-500" />
+                    <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      Merge Tags
+                    </h2>
+                  </div>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                    Move all tickets from one tag into another and remove the old tag.
+                  </p>
+                  <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <select
+                      value={mergeSourceId}
+                      onChange={(e) => setMergeSourceId(e.target.value)}
+                      className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    >
+                      <option value="">From tag...</option>
+                      {tags.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name} ({t.usageCount})
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={mergeTargetId}
+                      onChange={(e) => setMergeTargetId(e.target.value)}
+                      className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    >
+                      <option value="">Into target tag...</option>
+                      {tags
+                        .filter((t) => t.id !== mergeSourceId)
+                        .map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name} ({t.usageCount})
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                </div>
+                <div className="mt-3 flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={
+                      merging ||
+                      !mergeSourceId ||
+                      !mergeTargetId ||
+                      mergeSourceId === mergeTargetId
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
+                  >
+                    <GitMerge className="h-3.5 w-3.5" />
+                    {merging ? "Merging..." : "Merge Tags"}
+                  </button>
+                </div>
+              </form>
+            </div>
 
             {/* Existing Tags List */}
             <div className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -1386,7 +1431,37 @@ export function WebsitesManager({
           </div>
         ) : activeTab === "macros" ? (
           /* Macros (Canned Responses) Management Screen */
-          <div className="space-y-6">
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Canned Responses &amp; Macros
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Trigger quick replies with <code className="rounded bg-slate-200/70 px-1 py-0.5 text-[11px] dark:bg-slate-800">/shortcut</code> in the reply box. Use <code className="rounded bg-slate-200/70 px-1 py-0.5 text-[11px] dark:bg-slate-800">{`{{name}}`}</code> for customer name.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setShowAddForm((prev) => ({ ...prev, macros: !prev.macros }))
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700"
+              >
+                {showAddForm.macros ? (
+                  <>
+                    <X className="h-3.5 w-3.5" />
+                    Close
+                  </>
+                ) : (
+                  <>
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Macro
+                  </>
+                )}
+              </button>
+            </div>
+
             {macroError && (
               <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
                 {macroError}
@@ -1394,66 +1469,70 @@ export function WebsitesManager({
             )}
 
             {/* Create Macro */}
-            <form
-              onSubmit={handleCreateMacro}
-              className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
-            >
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Add Macro
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Create canned responses triggered with <code className="rounded bg-slate-100 px-1 py-0.5 text-[11px] dark:bg-slate-800">/shortcut</code> in the reply box. Use <code className="rounded bg-slate-100 px-1 py-0.5 text-[11px] dark:bg-slate-800">{`{{name}}`}</code> to insert the customer&apos;s name.
-              </p>
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                    Title
-                  </label>
-                  <input
-                    type="text"
-                    value={newMacroTitle}
-                    onChange={(e) => setNewMacroTitle(e.target.value)}
-                    placeholder="e.g. Refund Policy"
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                    Shortcut
-                  </label>
-                  <input
-                    type="text"
-                    value={newMacroShortcut}
-                    onChange={(e) => setNewMacroShortcut(e.target.value)}
-                    placeholder="e.g. refund"
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                    required
-                  />
-                </div>
-              </div>
-              <div className="mt-3">
-                <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                  Message Body
-                </label>
-                <textarea
-                  rows={3}
-                  value={newMacroContent}
-                  onChange={(e) => setNewMacroContent(e.target.value)}
-                  placeholder="Hi {{name}}, ..."
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                  required
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={creatingMacro}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+            {showAddForm.macros && (
+              <form
+                onSubmit={async (e) => {
+                  await handleCreateMacro(e);
+                  setShowAddForm((prev) => ({ ...prev, macros: false }));
+                }}
+                className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
               >
-                <Plus className="h-3.5 w-3.5" />
-                {creatingMacro ? "Creating..." : "Create Macro"}
-              </button>
-            </form>
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  New Macro
+                </h3>
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                      Title
+                    </label>
+                    <input
+                      type="text"
+                      value={newMacroTitle}
+                      onChange={(e) => setNewMacroTitle(e.target.value)}
+                      placeholder="e.g. Refund Policy"
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                      Shortcut
+                    </label>
+                    <input
+                      type="text"
+                      value={newMacroShortcut}
+                      onChange={(e) => setNewMacroShortcut(e.target.value)}
+                      placeholder="e.g. refund"
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      required
+                    />
+                  </div>
+                </div>
+                <div className="mt-3">
+                  <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                    Message Body
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={newMacroContent}
+                    onChange={(e) => setNewMacroContent(e.target.value)}
+                    placeholder="Hi {{name}}, ..."
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    required
+                  />
+                </div>
+                <div className="mt-3 flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={creatingMacro}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {creatingMacro ? "Creating..." : "Create Macro"}
+                  </button>
+                </div>
+              </form>
+            )}
 
             {/* Macros List */}
             <div className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -1659,166 +1738,231 @@ export function WebsitesManager({
                       [w.id]: { ...draft, ...patch },
                     }));
 
+                  const isExpanded = expandedAiWebsiteId === w.id;
+
                   return (
-                    <div key={w.id} className="space-y-3 p-5">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-2">
+                    <div key={w.id} className="p-4 sm:px-5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedAiWebsiteId(isExpanded ? null : w.id)
+                        }
+                        className="flex w-full items-center justify-between gap-3 text-left"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
                           <span
-                            className="h-2.5 w-2.5 rounded-full"
+                            className="h-2.5 w-2.5 shrink-0 rounded-full"
                             style={{ backgroundColor: w.labelColor || "#475569" }}
                           />
-                          <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                          <span className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
                             {w.name}
                           </span>
-                          <span className="text-[11px] text-slate-400">{w.domain}</span>
-                        </div>
-                        <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
-                          <input
-                            type="checkbox"
-                            checked={draft.enabled}
-                            onChange={(e) => updateDraft({ enabled: e.target.checked })}
-                            className="h-3.5 w-3.5 rounded border-slate-300 accent-blue-600"
-                          />
-                          <span>Enable AI Live Chat First-Responder</span>
-                        </label>
-                      </div>
-
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <div>
-                          <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                            AI Assistant Name
-                          </label>
-                          <input
-                            type="text"
-                            value={draft.personaName}
-                            onChange={(e) => updateDraft({ personaName: e.target.value })}
-                            placeholder="Support Assistant"
-                            className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                            Max AI Replies Before Human Handoff
-                          </label>
-                          <input
-                            type="number"
-                            min={1}
-                            max={20}
-                            value={draft.maxTurnsBeforeHandoff}
-                            onChange={(e) =>
-                              updateDraft({
-                                maxTurnsBeforeHandoff: Math.max(
-                                  1,
-                                  Math.min(20, Number(e.target.value) || 5)
-                                ),
-                              })
-                            }
-                            className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                          />
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                          Brand Tone &amp; Instructions
-                        </label>
-                        <textarea
-                          rows={2}
-                          value={draft.systemInstructions}
-                          onChange={(e) =>
-                            updateDraft({ systemInstructions: e.target.value })
-                          }
-                          placeholder="e.g. Friendly UK English. Never promise refunds without human review."
-                          className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                        />
-                      </div>
-
-                      <div className="flex items-center gap-3">
-                        <button
-                          type="button"
-                          disabled={savingAiId === w.id}
-                          onClick={() => handleSaveAiConfig(w.id)}
-                          className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-                        >
-                          {savingAiId === w.id ? "Saving..." : "Save AI Settings"}
-                        </button>
-                        {savedAiId === w.id && (
-                          <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                            Saved
+                          <span className="hidden truncate text-[11px] text-slate-400 sm:inline">
+                            {w.domain}
                           </span>
-                        )}
-                      </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              draft.enabled
+                                ? "bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300"
+                                : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+                            }`}
+                          >
+                            {draft.enabled ? "AI On" : "AI Off"}
+                          </span>
+                          <ChevronDown
+                            className={`h-4 w-4 text-slate-400 transition-transform ${
+                              isExpanded ? "rotate-180" : ""
+                            }`}
+                          />
+                        </div>
+                      </button>
+
+                      {isExpanded && (
+                        <div className="mt-4 space-y-3 border-t border-slate-100 pt-4 dark:border-slate-800">
+                          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+                            <input
+                              type="checkbox"
+                              checked={draft.enabled}
+                              onChange={(e) => updateDraft({ enabled: e.target.checked })}
+                              className="h-3.5 w-3.5 rounded border-slate-300 accent-blue-600"
+                            />
+                            <span>Enable AI Live Chat First-Responder</span>
+                          </label>
+
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div>
+                              <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                                AI Assistant Name
+                              </label>
+                              <input
+                                type="text"
+                                value={draft.personaName}
+                                onChange={(e) => updateDraft({ personaName: e.target.value })}
+                                placeholder="Support Assistant"
+                                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                                Max AI Replies Before Human Handoff
+                              </label>
+                              <input
+                                type="number"
+                                min={1}
+                                max={20}
+                                value={draft.maxTurnsBeforeHandoff}
+                                onChange={(e) =>
+                                  updateDraft({
+                                    maxTurnsBeforeHandoff: Math.max(
+                                      1,
+                                      Math.min(20, Number(e.target.value) || 5)
+                                    ),
+                                  })
+                                }
+                                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                              Brand Tone &amp; Instructions
+                            </label>
+                            <textarea
+                              rows={2}
+                              value={draft.systemInstructions}
+                              onChange={(e) =>
+                                updateDraft({ systemInstructions: e.target.value })
+                              }
+                              placeholder="e.g. Friendly UK English. Never promise refunds without human review."
+                              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                            />
+                          </div>
+
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              disabled={savingAiId === w.id}
+                              onClick={() => handleSaveAiConfig(w.id)}
+                              className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                            >
+                              {savingAiId === w.id ? "Saving..." : "Save AI Settings"}
+                            </button>
+                            {savedAiId === w.id && (
+                              <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                                Saved
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
               </div>
             </div>
 
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Company Knowledge Base
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  FAQs, turnaround times, and policies used by Gemini for live chat and email drafts.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setShowAddForm((prev) => ({ ...prev, ai: !prev.ai }))
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700"
+              >
+                {showAddForm.ai ? (
+                  <>
+                    <X className="h-3.5 w-3.5" />
+                    Close
+                  </>
+                ) : (
+                  <>
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Article
+                  </>
+                )}
+              </button>
+            </div>
+
             {/* Add Knowledge Article */}
-            <form
-              onSubmit={handleCreateKb}
-              className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
-            >
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Add Company Knowledge Article
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Add FAQs, shipping/turnaround times, refund policies, or product info that Gemini will use for both live chat replies and email drafts.
-              </p>
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                    Website Scope
-                  </label>
-                  <select
-                    value={kbWebsiteId}
-                    onChange={(e) => setKbWebsiteId(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                  >
-                    <option value="">All Websites (Global)</option>
-                    {websites.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.name}
-                      </option>
-                    ))}
-                  </select>
+            {showAddForm.ai && (
+              <form
+                onSubmit={async (e) => {
+                  await handleCreateKb(e);
+                  setShowAddForm((prev) => ({ ...prev, ai: false }));
+                }}
+                className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+              >
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  New Knowledge Article
+                </h3>
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                      Website Scope
+                    </label>
+                    <select
+                      value={kbWebsiteId}
+                      onChange={(e) => setKbWebsiteId(e.target.value)}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    >
+                      <option value="">All Websites (Global)</option>
+                      {websites.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                      Topic / Title
+                    </label>
+                    <input
+                      type="text"
+                      value={kbTitle}
+                      onChange={(e) => setKbTitle(e.target.value)}
+                      placeholder="e.g. Delivery & Turnaround Times"
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      required
+                    />
+                  </div>
                 </div>
-                <div>
+                <div className="mt-3">
                   <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                    Topic / Title
+                    Details / Policy
                   </label>
-                  <input
-                    type="text"
-                    value={kbTitle}
-                    onChange={(e) => setKbTitle(e.target.value)}
-                    placeholder="e.g. Delivery & Turnaround Times"
+                  <textarea
+                    rows={4}
+                    value={kbContent}
+                    onChange={(e) => setKbContent(e.target.value)}
+                    placeholder="Write the factual details the AI should know..."
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                     required
                   />
                 </div>
-              </div>
-              <div className="mt-3">
-                <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                  Details / Policy
-                </label>
-                <textarea
-                  rows={4}
-                  value={kbContent}
-                  onChange={(e) => setKbContent(e.target.value)}
-                  placeholder="Write the factual details the AI should know..."
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                  required
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={creatingKb}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                {creatingKb ? "Adding..." : "Add Knowledge Article"}
-              </button>
-            </form>
+                <div className="mt-3 flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={creatingKb}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {creatingKb ? "Adding..." : "Add Knowledge Article"}
+                  </button>
+                </div>
+              </form>
+            )}
 
             {/* Knowledge Base List */}
             <div className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -1986,7 +2130,37 @@ export function WebsitesManager({
           </div>
         ) : (
           /* Admin User Management Screen */
-          <div className="space-y-6">
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Team &amp; Permissions
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Manage agent accounts, chat display names, roles, and email signatures.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setShowAddForm((prev) => ({ ...prev, users: !prev.users }))
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700"
+              >
+                {showAddForm.users ? (
+                  <>
+                    <X className="h-3.5 w-3.5" />
+                    Close
+                  </>
+                ) : (
+                  <>
+                    <Plus className="h-3.5 w-3.5" />
+                    Add User
+                  </>
+                )}
+              </button>
+            </div>
+
             {userError && (
               <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
                 {userError}
@@ -1994,71 +2168,108 @@ export function WebsitesManager({
             )}
 
             {/* Create User */}
-            <form
-              onSubmit={handleCreateUser}
-              className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
-            >
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Add Team User
-              </h2>
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-5">
-                <input
-                  type="text"
-                  value={newUserName}
-                  onChange={(e) => setNewUserName(e.target.value)}
-                  placeholder="Full Name"
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                  required
-                />
-                <input
-                  type="text"
-                  value={newUserChatName}
-                  onChange={(e) => setNewUserChatName(e.target.value)}
-                  placeholder="Display Name (chat widget)"
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                />
-                <input
-                  type="email"
-                  value={newUserEmail}
-                  onChange={(e) => setNewUserEmail(e.target.value)}
-                  placeholder="Email Address"
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                  required
-                />
-                <input
-                  type="password"
-                  minLength={6}
-                  value={newUserPassword}
-                  onChange={(e) => setNewUserPassword(e.target.value)}
-                  placeholder="Password (min 6 chars)"
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                  required
-                />
-                <select
-                  value={newUserRole}
-                  onChange={(e) => setNewUserRole(e.target.value as "admin" | "agent")}
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                >
-                  <option value="agent">Agent</option>
-                  <option value="admin">Admin</option>
-                </select>
-              </div>
-              <textarea
-                rows={2}
-                value={newUserSignature}
-                onChange={(e) => setNewUserSignature(e.target.value)}
-                placeholder="Default Email Signature (optional, e.g. Best regards, Alex — Support Team)"
-                className="mt-3 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-              />
-              <button
-                type="submit"
-                disabled={creatingUser}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+            {showAddForm.users && (
+              <form
+                onSubmit={async (e) => {
+                  await handleCreateUser(e);
+                  setShowAddForm((prev) => ({ ...prev, users: false }));
+                }}
+                className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
               >
-                <Plus className="h-3.5 w-3.5" />
-                {creatingUser ? "Creating..." : "Create User"}
-              </button>
-            </form>
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  New Team User
+                </h3>
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                      Full Name
+                    </label>
+                    <input
+                      type="text"
+                      value={newUserName}
+                      onChange={(e) => setNewUserName(e.target.value)}
+                      placeholder="e.g. Alex Johnson"
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                      Display Name (chat widget)
+                    </label>
+                    <input
+                      type="text"
+                      value={newUserChatName}
+                      onChange={(e) => setNewUserChatName(e.target.value)}
+                      placeholder="e.g. Alex"
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                      Email Address
+                    </label>
+                    <input
+                      type="email"
+                      value={newUserEmail}
+                      onChange={(e) => setNewUserEmail(e.target.value)}
+                      placeholder="alex@company.com"
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                      Password
+                    </label>
+                    <input
+                      type="password"
+                      minLength={6}
+                      value={newUserPassword}
+                      onChange={(e) => setNewUserPassword(e.target.value)}
+                      placeholder="Min 6 characters"
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                      Role
+                    </label>
+                    <select
+                      value={newUserRole}
+                      onChange={(e) => setNewUserRole(e.target.value as "admin" | "agent")}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    >
+                      <option value="agent">Agent</option>
+                      <option value="admin">Admin</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="mt-3">
+                  <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                    Default Email Signature (optional)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={newUserSignature}
+                    onChange={(e) => setNewUserSignature(e.target.value)}
+                    placeholder="e.g. Best regards, Alex — Support Team"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  />
+                </div>
+                <div className="mt-3 flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={creatingUser}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {creatingUser ? "Creating..." : "Create User"}
+                  </button>
+                </div>
+              </form>
+            )}
 
             {/* Users List */}
             <div className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
