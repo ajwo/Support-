@@ -192,7 +192,6 @@ export function UnifiedInbox({
   );
   const [statusFilter, setStatusFilter] = useState<"all" | "open" | "pending" | "closed">("open");
   const [channelFilter, setChannelFilter] = useState<"all" | "email" | "web_chat">("all");
-  const [needsReplyOnly, setNeedsReplyOnly] = useState(false);
   const [selectedWebsiteIds, setSelectedWebsiteIds] = useState<string[]>([]);
   const [websiteMenuOpen, setWebsiteMenuOpen] = useState(false);
   const websiteMenuRef = useRef<HTMLDivElement | null>(null);
@@ -994,10 +993,6 @@ export function UnifiedInbox({
         return false;
       }
       if (channelFilter !== "all" && c.channel !== channelFilter) return false;
-      if (needsReplyOnly) {
-        const lastMsg = c.messages[c.messages.length - 1];
-        if (!lastMsg || lastMsg.senderType !== "contact") return false;
-      }
       if (search.trim()) {
         const q = search.trim().toLowerCase();
         const hay = `#${c.ticketNumber} ${c.ticketNumber} ${c.subject ?? ""} ${c.contact.name ?? ""} ${c.contact.email ?? ""} ${c.website.name} ${c.website.labelName ?? ""}`.toLowerCase();
@@ -1005,7 +1000,7 @@ export function UnifiedInbox({
       }
       return true;
     });
-  }, [conversations, selectedWebsiteIds, statusFilter, channelFilter, needsReplyOnly, search]);
+  }, [conversations, selectedWebsiteIds, statusFilter, channelFilter, search]);
 
   const statusCounts = useMemo(() => {
     const counts = { all: 0, open: 0, pending: 0, closed: 0 };
@@ -1758,19 +1753,6 @@ export function UnifiedInbox({
                   <span className="text-[10px] opacity-75">({ch.count})</span>
                 </button>
               ))}
-              <button
-                type="button"
-                onClick={() => setNeedsReplyOnly((v) => !v)}
-                title="Show only conversations waiting on an agent reply"
-                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-medium transition ${
-                  needsReplyOnly
-                    ? "bg-amber-500 text-white shadow-sm dark:bg-amber-600"
-                    : "text-slate-600 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-800"
-                }`}
-              >
-                <Clock className="h-2.5 w-2.5" />
-                <span>Needs Reply</span>
-              </button>
             </div>
 
             <div ref={websiteMenuRef} className="relative">
@@ -1930,7 +1912,6 @@ export function UnifiedInbox({
                 {(statusFilter !== "all" ||
                   channelFilter !== "all" ||
                   selectedWebsiteIds.length > 0 ||
-                  needsReplyOnly ||
                   search.trim() !== "") && (
                   <button
                     type="button"
@@ -1938,7 +1919,6 @@ export function UnifiedInbox({
                       setStatusFilter("all");
                       setChannelFilter("all");
                       setSelectedWebsiteIds([]);
-                      setNeedsReplyOnly(false);
                       setSearch("");
                     }}
                     className="mt-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
@@ -3696,21 +3676,6 @@ export function UnifiedInbox({
                     <span>Compose New Email</span>
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNeedsReplyOnly((v) => !v);
-                    setCommandPaletteOpen(false);
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
-                >
-                  <Clock className="h-3.5 w-3.5 text-amber-500" />
-                  <span>
-                    {needsReplyOnly
-                      ? "Disable Needs Reply Filter"
-                      : "Filter: Needs Reply Only"}
-                  </span>
-                </button>
                 <Link
                   href="/analytics"
                   onClick={() => setCommandPaletteOpen(false)}
