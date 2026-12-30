@@ -1744,6 +1744,8 @@ export function UnifiedInbox({
                 <button
                   key={tab.id}
                   onClick={() => setStatusFilter(tab.id)}
+                  title={tab.label}
+                  aria-label={`${tab.label} (${tab.count})`}
                   className={`flex flex-1 items-center justify-center gap-1 rounded-md px-1.5 py-1.5 font-medium transition ${
                     statusFilter === tab.id
                       ? "bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300"
@@ -1751,7 +1753,9 @@ export function UnifiedInbox({
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5 shrink-0" />
-                  <span>{tab.label}</span>
+                  <span className={tab.id === "all" ? undefined : "hidden sm:inline"}>
+                    {tab.label}
+                  </span>
                   <span
                     className={`rounded-full px-1.5 py-0.2 text-[10px] font-semibold ${
                       statusFilter === tab.id
