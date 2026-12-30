@@ -47,6 +47,9 @@ export const handoffReasonEnum = pgEnum("ai_handoff_reason", [
 export interface WidgetTheme {
   primaryColor: string;
   accentColor: string;
+  headerColor?: string;
+  customerMessageColor?: string;
+  sendButtonColor?: string;
   position: "bottom-right" | "bottom-left";
   greeting: string;
   offlineMessage: string;

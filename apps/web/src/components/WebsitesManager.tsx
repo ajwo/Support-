@@ -28,6 +28,9 @@ import { AppPageHeader } from "@/components/AppPageHeader";
 export interface WidgetThemeConfig {
   primaryColor: string;
   accentColor: string;
+  headerColor?: string;
+  customerMessageColor?: string;
+  sendButtonColor?: string;
   position: "bottom-right" | "bottom-left";
   greeting: string;
   offlineMessage: string;
@@ -482,7 +485,17 @@ export function WebsitesManager({
     setDraftSiteName(site.name);
     setDraftSiteDomain(site.domain);
     setDraftSupportEmail(site.supportEmail);
-    setDraftTheme({ ...site.widgetTheme });
+    setDraftTheme({
+      ...site.widgetTheme,
+      headerColor: site.widgetTheme.headerColor || site.widgetTheme.primaryColor || "#2563eb",
+      customerMessageColor:
+        site.widgetTheme.customerMessageColor || site.widgetTheme.primaryColor || "#2563eb",
+      sendButtonColor:
+        site.widgetTheme.sendButtonColor ||
+        site.widgetTheme.accentColor ||
+        site.widgetTheme.primaryColor ||
+        "#2563eb",
+    });
     setDraftLabelName(site.labelName ?? "");
     setDraftLabelColor(site.labelColor || "#475569");
     setDraftInboundEmail(site.inboundEmail ?? "");
@@ -1120,6 +1133,100 @@ export function WebsitesManager({
                                 <option value="bottom-right">Bottom Right</option>
                                 <option value="bottom-left">Bottom Left</option>
                               </select>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                            <div>
+                              <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                                Header Bar Color
+                              </label>
+                              <div className="mt-1 flex items-center gap-2">
+                                <input
+                                  type="color"
+                                  value={draftTheme.headerColor || draftTheme.primaryColor}
+                                  onChange={(e) =>
+                                    setDraftTheme({ ...draftTheme, headerColor: e.target.value })
+                                  }
+                                  className="h-8 w-10 cursor-pointer rounded border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900"
+                                />
+                                <input
+                                  type="text"
+                                  value={draftTheme.headerColor || draftTheme.primaryColor}
+                                  onChange={(e) =>
+                                    setDraftTheme({ ...draftTheme, headerColor: e.target.value })
+                                  }
+                                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-mono outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                                />
+                              </div>
+                            </div>
+
+                            <div>
+                              <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                                Customer Message Color
+                              </label>
+                              <div className="mt-1 flex items-center gap-2">
+                                <input
+                                  type="color"
+                                  value={draftTheme.customerMessageColor || draftTheme.primaryColor}
+                                  onChange={(e) =>
+                                    setDraftTheme({
+                                      ...draftTheme,
+                                      customerMessageColor: e.target.value,
+                                    })
+                                  }
+                                  className="h-8 w-10 cursor-pointer rounded border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900"
+                                />
+                                <input
+                                  type="text"
+                                  value={draftTheme.customerMessageColor || draftTheme.primaryColor}
+                                  onChange={(e) =>
+                                    setDraftTheme({
+                                      ...draftTheme,
+                                      customerMessageColor: e.target.value,
+                                    })
+                                  }
+                                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-mono outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                                />
+                              </div>
+                            </div>
+
+                            <div>
+                              <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                                Send Button Color
+                              </label>
+                              <div className="mt-1 flex items-center gap-2">
+                                <input
+                                  type="color"
+                                  value={
+                                    draftTheme.sendButtonColor ||
+                                    draftTheme.accentColor ||
+                                    draftTheme.primaryColor
+                                  }
+                                  onChange={(e) =>
+                                    setDraftTheme({
+                                      ...draftTheme,
+                                      sendButtonColor: e.target.value,
+                                    })
+                                  }
+                                  className="h-8 w-10 cursor-pointer rounded border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900"
+                                />
+                                <input
+                                  type="text"
+                                  value={
+                                    draftTheme.sendButtonColor ||
+                                    draftTheme.accentColor ||
+                                    draftTheme.primaryColor
+                                  }
+                                  onChange={(e) =>
+                                    setDraftTheme({
+                                      ...draftTheme,
+                                      sendButtonColor: e.target.value,
+                                    })
+                                  }
+                                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-mono outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                                />
+                              </div>
                             </div>
                           </div>
 

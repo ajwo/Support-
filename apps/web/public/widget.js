@@ -142,6 +142,9 @@
   function render() {
     var theme = state.config.widgetTheme || {};
     var color = theme.primaryColor || "#2563eb";
+    var headerColor = theme.headerColor || color;
+    var customerMsgColor = theme.customerMessageColor || color;
+    var sendBtnColor = theme.sendButtonColor || theme.accentColor || color;
     var isLeft = theme.position === "bottom-left";
     var sideStyle = isLeft ? "left: 20px;" : "right: 20px;";
     var needsPreChat = !state.conversationId;
@@ -161,7 +164,7 @@
           '<div class="bubble ' +
           (isVisitor ? "visitor" : "agent") +
           '" style="' +
-          (isVisitor ? "background:" + color + ";color:#fff;" : "") +
+          (isVisitor ? "background:" + customerMsgColor + ";color:#fff;" : "") +
           '">' +
           escapeHtml(m.bodyText) +
           renderAttachmentsHtml(m.attachments, isVisitor) +
@@ -223,7 +226,7 @@
         escapeHtml(state.visitorEmail) +
         '" required />' +
         '    <button class="start-btn" type="submit" style="background:' +
-        color +
+        sendBtnColor +
         ';" ' +
         (state.starting ? "disabled" : "") +
         ">" +
@@ -254,7 +257,7 @@
       ".launcher { position: fixed; bottom: 20px; " + sideStyle + " width: 56px; height: 56px; border-radius: 9999px; border: none; cursor: pointer; color: #fff; background: " + color + "; box-shadow: 0 10px 25px rgba(0,0,0,0.2); display: flex; align-items: center; justify-content: center; z-index: 2147483000; transition: transform 0.15s ease; }" +
       ".launcher:hover { transform: scale(1.06); }" +
       ".panel { position: fixed; bottom: 88px; " + sideStyle + " width: 360px; max-width: calc(100vw - 32px); height: 480px; max-height: calc(100vh - 110px); background: #fff; border-radius: 16px; box-shadow: 0 20px 45px rgba(15,23,42,0.22); display: " + (state.open ? "flex" : "none") + "; flex-direction: column; overflow: hidden; z-index: 2147483000; border: 1px solid #e2e8f0; }" +
-      ".header { background: " + color + "; color: #fff; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; }" +
+      ".header { background: " + headerColor + "; color: #fff; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; }" +
       ".header-title { font-size: 14px; font-weight: 600; margin: 0; }" +
       ".header-sub { font-size: 11px; opacity: 0.85; margin: 2px 0 0; }" +
       ".close-btn { background: transparent; border: none; color: #fff; font-size: 18px; cursor: pointer; padding: 4px; }" +
@@ -287,8 +290,8 @@
       ".attach-btn { background: transparent; border: 1px solid #cbd5e1; border-radius: 10px; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: #475569; flex-shrink: 0; }" +
       ".attach-btn:hover { background: #f1f5f9; color: #0f172a; }" +
       ".input { flex: 1; min-width: 0; border: 1px solid #cbd5e1; border-radius: 10px; padding: 8px 10px; font-size: 13px; outline: none; font-family: inherit; box-sizing: border-box; }" +
-      ".input:focus { border-color: " + color + "; }" +
-      ".send { border: none; border-radius: 10px; padding: 0 14px; height: 34px; font-size: 13px; font-weight: 600; color: #fff; background: " + color + "; cursor: pointer; flex-shrink: 0; }" +
+      ".input:focus { border-color: " + sendBtnColor + "; }" +
+      ".send { border: none; border-radius: 10px; padding: 0 14px; height: 34px; font-size: 13px; font-weight: 600; color: #fff; background: " + sendBtnColor + "; cursor: pointer; flex-shrink: 0; }" +
       "</style>" +
       '<div class="panel">' +
       '  <div class="header">' +
