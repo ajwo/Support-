@@ -44,6 +44,7 @@ export type RealtimeEvent =
       name?: string | null;
       isStarred?: boolean;
       hasWarning?: boolean;
+      isBlocked?: boolean;
       countryCode?: string | null;
       notes?: string | null;
     };

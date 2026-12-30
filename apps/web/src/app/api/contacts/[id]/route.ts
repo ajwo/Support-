@@ -12,6 +12,7 @@ export async function PATCH(
     const body = (await req.json()) as {
       isStarred?: boolean;
       hasWarning?: boolean;
+      isBlocked?: boolean;
       countryCode?: string | null;
       notes?: string | null;
       name?: string;
@@ -20,6 +21,7 @@ export async function PATCH(
     const updates: Record<string, unknown> = {};
     if (typeof body.isStarred === "boolean") updates.isStarred = body.isStarred;
     if (typeof body.hasWarning === "boolean") updates.hasWarning = body.hasWarning;
+    if (typeof body.isBlocked === "boolean") updates.isBlocked = body.isBlocked;
     if (body.countryCode !== undefined) {
       const cleanCode = body.countryCode?.trim().toUpperCase() || null;
       updates.countryCode = cleanCode && /^[A-Z]{2}$/.test(cleanCode) ? cleanCode : null;
@@ -49,6 +51,7 @@ export async function PATCH(
       name: updated.name,
       isStarred: updated.isStarred,
       hasWarning: updated.hasWarning,
+      isBlocked: updated.isBlocked,
       countryCode: updated.countryCode,
       notes: updated.notes,
     });

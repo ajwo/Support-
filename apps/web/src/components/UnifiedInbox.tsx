@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  Ban,
   Bold,
   Bot,
   Check,
@@ -114,6 +115,7 @@ export interface InboxConversation {
     countryCode?: string | null;
     isStarred?: boolean;
     hasWarning?: boolean;
+    isBlocked?: boolean;
     notes?: string | null;
     customAttributes?: Record<string, unknown>;
   };
@@ -490,6 +492,7 @@ export function UnifiedInbox({
               name?: string | null;
               isStarred?: boolean;
               hasWarning?: boolean;
+              isBlocked?: boolean;
               countryCode?: string | null;
               notes?: string | null;
             };
@@ -503,6 +506,7 @@ export function UnifiedInbox({
                         name: d.name !== undefined ? d.name : c.contact.name,
                         isStarred: d.isStarred ?? c.contact.isStarred,
                         hasWarning: d.hasWarning ?? c.contact.hasWarning,
+                        isBlocked: d.isBlocked ?? c.contact.isBlocked,
                         countryCode:
                           d.countryCode !== undefined ? d.countryCode : c.contact.countryCode,
                         notes: d.notes !== undefined ? d.notes : c.contact.notes,
@@ -759,6 +763,47 @@ export function UnifiedInbox({
         });
       } catch (err) {
         console.error("Failed to update contact flag:", err);
+      }
+    }
+  }
+
+  async function handleToggleBlockContact() {
+    if (!active) return;
+    const contactId = active.contact.id;
+    const convId = active.id;
+    const nextBlocked = !active.contact.isBlocked;
+
+    setConversations((prev) =>
+      prev.map((c) => {
+        if (c.contact.id !== contactId) return c;
+        return {
+          ...c,
+          status: nextBlocked && c.id === convId ? "closed" : c.status,
+          contact: { ...c.contact, isBlocked: nextBlocked },
+        };
+      })
+    );
+
+    if (!usingDemoData) {
+      try {
+        await Promise.all([
+          fetch(`/api/contacts/${contactId}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ isBlocked: nextBlocked }),
+          }),
+          ...(nextBlocked
+            ? [
+                fetch(`/api/conversations/${convId}`, {
+                  method: "PATCH",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ status: "closed" }),
+                }),
+              ]
+            : []),
+        ]);
+      } catch (err) {
+        console.error("Failed to update block status:", err);
       }
     }
   }
@@ -1344,6 +1389,23 @@ export function UnifiedInbox({
                 </div>
 
                 <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleToggleBlockContact}
+                    title={
+                      active.contact.isBlocked
+                        ? "Unblock sender"
+                        : "Mark as spam & block future emails from this sender"
+                    }
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                      active.contact.isBlocked
+                        ? "border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
+                        : "border-slate-200 bg-white text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-800 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
+                    }`}
+                  >
+                    <Ban className="h-3.5 w-3.5" />
+                    {active.contact.isBlocked ? "Blocked (Unblock)" : "Spam / Block"}
+                  </button>
                   <select
                     value={active.status === "resolved" ? "closed" : active.status}
                     onChange={(e) =>

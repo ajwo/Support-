@@ -179,6 +179,7 @@ export default async function HomePage() {
           countryCode: c.contact.countryCode,
           isStarred: c.contact.isStarred,
           hasWarning: c.contact.hasWarning,
+          isBlocked: c.contact.isBlocked,
           notes: c.contact.notes,
         },
         assignedAgent: c.assignedAgent

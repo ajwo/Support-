@@ -76,6 +76,7 @@ CREATE TABLE IF NOT EXISTS "contacts" (
   "country_code" text,
   "is_starred" boolean DEFAULT false NOT NULL,
   "has_warning" boolean DEFAULT false NOT NULL,
+  "is_blocked" boolean DEFAULT false NOT NULL,
   "notes" text,
   "custom_attributes" jsonb DEFAULT '{}'::jsonb,
   "last_seen_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -85,6 +86,7 @@ CREATE TABLE IF NOT EXISTS "contacts" (
 ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "country_code" text;
 ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "is_starred" boolean DEFAULT false NOT NULL;
 ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "has_warning" boolean DEFAULT false NOT NULL;
+ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "is_blocked" boolean DEFAULT false NOT NULL;
 ALTER TABLE "contacts" ADD COLUMN IF NOT EXISTS "notes" text;
 
 CREATE TABLE IF NOT EXISTS "conversations" (

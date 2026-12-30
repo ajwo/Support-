@@ -149,6 +149,9 @@ export async function POST(req: NextRequest) {
         })
         .returning();
     } else {
+      if (contact.isBlocked) {
+        return NextResponse.json({ ok: true, blocked: true });
+      }
       [contact] = await db
         .update(contacts)
         .set({
