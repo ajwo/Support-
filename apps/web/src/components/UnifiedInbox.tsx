@@ -196,8 +196,11 @@ export function UnifiedInbox({
   const [websiteMenuOpen, setWebsiteMenuOpen] = useState(false);
   const websiteMenuRef = useRef<HTMLDivElement | null>(null);
   const [search, setSearch] = useState("");
-  const [replyText, setReplyText] = useState("");
-  const [replyHtml, setReplyHtml] = useState("");
+  const [draftsByConv, setDraftsByConv] = useState<
+    Record<string, { text: string; html: string }>
+  >({});
+  const draftsByConvRef = useRef(draftsByConv);
+  draftsByConvRef.current = draftsByConv;
   const [attachmentsByConv, setAttachmentsByConv] = useState<
     Record<string, InboxAttachment[]>
   >({});
@@ -481,8 +484,20 @@ export function UnifiedInbox({
     if (!el) return;
     const text = el.innerText ?? "";
     const html = el.innerHTML ?? "";
-    setReplyText(text);
-    setReplyHtml(text.trim() ? html : "");
+    if (active) {
+      setDraftsByConv((prev) => {
+        if (!text.trim()) {
+          if (!prev[active.id]) return prev;
+          const next = { ...prev };
+          delete next[active.id];
+          return next;
+        }
+        return {
+          ...prev,
+          [active.id]: { text, html },
+        };
+      });
+    }
     sendTypingSignal(text.trim().length > 0);
     updateActiveFormats();
 
@@ -1046,8 +1061,22 @@ export function UnifiedInbox({
     [conversations, selectedId, filtered]
   );
 
+  const replyText = active ? draftsByConv[active.id]?.text ?? "" : "";
+  const replyHtml = active ? draftsByConv[active.id]?.html ?? "" : "";
   const replyAttachments = active ? attachmentsByConv[active.id] ?? [] : [];
   const attachmentError = active ? attachmentErrorByConv[active.id] ?? null : null;
+
+  useEffect(() => {
+    const el = replyEditorRef.current;
+    if (el) {
+      const savedHtml = active?.id ? draftsByConvRef.current[active.id]?.html ?? "" : "";
+      if (el.innerHTML !== savedHtml) {
+        el.innerHTML = savedHtml;
+      }
+    }
+    setSlashMenuOpen(false);
+    updateActiveFormats();
+  }, [active?.id]);
 
   function markConversationViewed(convId: string, lastMessageAt: string) {
     setLastViewedAtByConv((prev) => {
@@ -1219,8 +1248,12 @@ export function UnifiedInbox({
           : c
       )
     );
-    setReplyText("");
-    setReplyHtml("");
+    setDraftsByConv((prev) => {
+      if (!prev[active.id]) return prev;
+      const next = { ...prev };
+      delete next[active.id];
+      return next;
+    });
     setSlashMenuOpen(false);
     setAttachmentsByConv((prev) => {
       if (!prev[active.id]) return prev;
