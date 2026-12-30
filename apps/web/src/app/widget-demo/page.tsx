@@ -12,18 +12,25 @@ export default async function WidgetDemoPage({
   const siteKey = params.siteKey ?? "pk_live_acme_001";
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50 p-8">
-      <div className="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <h1 className="text-xl font-bold text-slate-900">Live Chat Widget Sandbox</h1>
-        <p className="mt-2 text-sm text-slate-600">
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50 p-8 dark:from-slate-950 dark:to-slate-900">
+      <div className="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
+          Live Chat Widget Sandbox
+        </h1>
+        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
           This page simulates one of your customer-facing websites with{" "}
-          <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">widget.js</code>{" "}
+          <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800">
+            widget.js
+          </code>{" "}
           embedded using site key{" "}
-          <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">{siteKey}</code>.
+          <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800">
+            {siteKey}
+          </code>
+          .
         </p>
 
-        <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm text-slate-700">
-          <li>Keep your SupportDesk Unified Inbox open in another tab.</li>
+        <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm text-slate-700 dark:text-slate-300">
+          <li>Keep your Emfin Support Desk inbox open in another tab.</li>
           <li>Click the blue chat bubble in the bottom-right corner of this page.</li>
           <li>Send a message—it will appear in your inbox in real time!</li>
         </ol>

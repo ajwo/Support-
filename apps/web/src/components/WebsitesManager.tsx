@@ -12,6 +12,7 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 export interface WidgetThemeConfig {
   primaryColor: string;
@@ -135,39 +136,45 @@ export function WebsitesManager({ initialWebsites }: { initialWebsites: WebsiteR
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 p-6 overflow-y-auto">
+    <div className="min-h-screen overflow-y-auto bg-slate-50 p-6 dark:bg-slate-950">
       <div className="mx-auto max-w-4xl space-y-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Back to Inbox
             </Link>
             <div>
-              <h1 className="text-lg font-semibold text-slate-900">Websites &amp; Chat Widgets</h1>
-              <p className="text-xs text-slate-500">
+              <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+                Websites &amp; Chat Widgets
+              </h1>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Manage your brands, customize widget appearance, and copy embed snippets.
               </p>
             </div>
           </div>
+
+          <ThemeToggle />
         </div>
 
         {/* Add Website Form */}
         <form
           onSubmit={handleCreate}
-          className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+          className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
         >
-          <h2 className="text-sm font-semibold text-slate-900">Add a New Website</h2>
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            Add a New Website
+          </h2>
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Brand Name (e.g. My Shop)"
-              className="rounded-lg border border-slate-200 px-3 py-2 text-xs outline-none focus:border-blue-500"
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               required
             />
             <input
@@ -175,7 +182,7 @@ export function WebsitesManager({ initialWebsites }: { initialWebsites: WebsiteR
               value={domain}
               onChange={(e) => setDomain(e.target.value)}
               placeholder="Domain (e.g. myshop.co.uk)"
-              className="rounded-lg border border-slate-200 px-3 py-2 text-xs outline-none focus:border-blue-500"
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               required
             />
             <input
@@ -183,7 +190,7 @@ export function WebsitesManager({ initialWebsites }: { initialWebsites: WebsiteR
               value={supportEmail}
               onChange={(e) => setSupportEmail(e.target.value)}
               placeholder="Support Email (e.g. help@myshop.co.uk)"
-              className="rounded-lg border border-slate-200 px-3 py-2 text-xs outline-none focus:border-blue-500"
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               required
             />
           </div>
@@ -200,7 +207,7 @@ export function WebsitesManager({ initialWebsites }: { initialWebsites: WebsiteR
         {/* Websites List */}
         <div className="space-y-3">
           {websites.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500">
+            <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
               No websites configured yet. Add one above to get started.
             </div>
           ) : (
@@ -211,7 +218,7 @@ export function WebsitesManager({ initialWebsites }: { initialWebsites: WebsiteR
               return (
                 <div
                   key={w.id}
-                  className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+                  className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
@@ -222,8 +229,10 @@ export function WebsitesManager({ initialWebsites }: { initialWebsites: WebsiteR
                         <Globe className="h-4 w-4" />
                       </div>
                       <div>
-                        <h3 className="text-sm font-semibold text-slate-900">{w.name}</h3>
-                        <p className="text-xs text-slate-500">
+                        <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                          {w.name}
+                        </h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
                           {w.domain} &middot; {w.supportEmail}
                         </p>
                       </div>
@@ -235,8 +244,8 @@ export function WebsitesManager({ initialWebsites }: { initialWebsites: WebsiteR
                         onClick={() => startCustomize(w)}
                         className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
                           isEditing
-                            ? "border-blue-300 bg-blue-50 text-blue-700"
-                            : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                            ? "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
+                            : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                         }`}
                       >
                         <Palette className="h-3.5 w-3.5" />
@@ -246,7 +255,7 @@ export function WebsitesManager({ initialWebsites }: { initialWebsites: WebsiteR
                       <Link
                         href={`/widget-demo?siteKey=${encodeURIComponent(w.siteKey)}`}
                         target="_blank"
-                        className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100"
+                        className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60"
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
                         Test Widget
@@ -265,7 +274,7 @@ export function WebsitesManager({ initialWebsites }: { initialWebsites: WebsiteR
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteId(null)}
-                            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
                           >
                             Cancel
                           </button>
@@ -274,7 +283,7 @@ export function WebsitesManager({ initialWebsites }: { initialWebsites: WebsiteR
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(w.id)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50"
+                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:bg-slate-800 dark:text-red-400 dark:hover:bg-red-950/40"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           Delete
@@ -285,10 +294,10 @@ export function WebsitesManager({ initialWebsites }: { initialWebsites: WebsiteR
 
                   {/* Customization Panel */}
                   {isEditing && draftTheme && (
-                    <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-3">
+                    <div className="mt-4 space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/60">
                       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                         <div>
-                          <label className="block text-[11px] font-medium text-slate-600">
+                          <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
                             Primary Color
                           </label>
                           <div className="mt-1 flex items-center gap-2">
@@ -298,7 +307,7 @@ export function WebsitesManager({ initialWebsites }: { initialWebsites: WebsiteR
                               onChange={(e) =>
                                 setDraftTheme({ ...draftTheme, primaryColor: e.target.value })
                               }
-                              className="h-8 w-10 cursor-pointer rounded border border-slate-200 bg-white p-0.5"
+                              className="h-8 w-10 cursor-pointer rounded border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900"
                             />
                             <input
                               type="text"
@@ -306,13 +315,13 @@ export function WebsitesManager({ initialWebsites }: { initialWebsites: WebsiteR
                               onChange={(e) =>
                                 setDraftTheme({ ...draftTheme, primaryColor: e.target.value })
                               }
-                              className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-mono outline-none focus:border-blue-500"
+                              className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-mono outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                             />
                           </div>
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-medium text-slate-600">
+                          <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
                             Accent Color
                           </label>
                           <div className="mt-1 flex items-center gap-2">
@@ -322,7 +331,7 @@ export function WebsitesManager({ initialWebsites }: { initialWebsites: WebsiteR
                               onChange={(e) =>
                                 setDraftTheme({ ...draftTheme, accentColor: e.target.value })
                               }
-                              className="h-8 w-10 cursor-pointer rounded border border-slate-200 bg-white p-0.5"
+                              className="h-8 w-10 cursor-pointer rounded border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900"
                             />
                             <input
                               type="text"
@@ -330,13 +339,13 @@ export function WebsitesManager({ initialWebsites }: { initialWebsites: WebsiteR
                               onChange={(e) =>
                                 setDraftTheme({ ...draftTheme, accentColor: e.target.value })
                               }
-                              className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-mono outline-none focus:border-blue-500"
+                              className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-mono outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                             />
                           </div>
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-medium text-slate-600">
+                          <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
                             Widget Position
                           </label>
                           <select
@@ -347,7 +356,7 @@ export function WebsitesManager({ initialWebsites }: { initialWebsites: WebsiteR
                                 position: e.target.value as "bottom-right" | "bottom-left",
                               })
                             }
-                            className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500"
+                            className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                           >
                             <option value="bottom-right">Bottom Right</option>
                             <option value="bottom-left">Bottom Left</option>
@@ -356,7 +365,7 @@ export function WebsitesManager({ initialWebsites }: { initialWebsites: WebsiteR
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-medium text-slate-600">
+                        <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
                           Initial Greeting Message
                         </label>
                         <input
@@ -366,7 +375,7 @@ export function WebsitesManager({ initialWebsites }: { initialWebsites: WebsiteR
                             setDraftTheme({ ...draftTheme, greeting: e.target.value })
                           }
                           placeholder="Hi there! How can we help you today?"
-                          className="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500"
+                          className="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                         />
                       </div>
 
@@ -392,7 +401,7 @@ export function WebsitesManager({ initialWebsites }: { initialWebsites: WebsiteR
                     </div>
                   )}
 
-                  <div className="mt-3 flex items-center justify-between gap-2 rounded-lg bg-slate-900 p-3 text-xs text-slate-100">
+                  <div className="mt-3 flex items-center justify-between gap-2 rounded-lg bg-slate-900 p-3 text-xs text-slate-100 dark:bg-slate-950">
                     <code className="overflow-x-auto whitespace-nowrap font-mono">
                       {getEmbedCode(w.siteKey)}
                     </code>

@@ -6,13 +6,23 @@ export const metadata: Metadata = {
   description: "Multi-website customer support inbox with AI first-responder and email ticketing.",
 };
 
+const themeInitScript = `
+  try {
+    var t = localStorage.getItem('emfin_theme');
+    if (t === 'dark') document.documentElement.classList.add('dark');
+  } catch (e) {}
+`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
       <body className="min-h-screen overflow-hidden">{children}</body>
     </html>
   );
