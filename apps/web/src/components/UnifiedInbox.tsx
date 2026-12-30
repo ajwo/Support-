@@ -1753,7 +1753,15 @@ export function UnifiedInbox({
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5 shrink-0" />
-                  <span className={tab.id === "all" ? undefined : "hidden sm:inline"}>
+                  <span
+                    className={
+                      tab.id === "all"
+                        ? undefined
+                        : leftWidth < 360
+                        ? "hidden sm:inline md:hidden"
+                        : "hidden sm:inline"
+                    }
+                  >
                     {tab.label}
                   </span>
                   <span
