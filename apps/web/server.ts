@@ -56,6 +56,7 @@ async function main() {
           isTyping?: boolean;
           agentId?: string;
           agentName?: string;
+          isViewing?: boolean;
         };
 
         if (msg.type === "agent:subscribe") {
@@ -73,6 +74,22 @@ async function main() {
               conversationId: msg.conversationId,
             })
           );
+          return;
+        }
+
+        if (
+          msg.type === "conversation:viewing" &&
+          msg.conversationId &&
+          msg.agentId &&
+          msg.agentName
+        ) {
+          realtimeHub.broadcastToAgents({
+            type: "conversation:viewing",
+            conversationId: msg.conversationId,
+            agentId: msg.agentId,
+            agentName: msg.agentName,
+            isViewing: Boolean(msg.isViewing),
+          });
           return;
         }
 

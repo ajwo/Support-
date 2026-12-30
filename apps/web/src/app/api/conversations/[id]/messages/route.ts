@@ -111,6 +111,7 @@ export async function POST(
     }
 
     // Send outbound email if this is an email ticket or offline web_chat visitor
+    let emailSendError: string | null = null;
     if (!created.isInternalNote) {
       try {
         const [conv] = await db
@@ -120,6 +121,12 @@ export async function POST(
           .limit(1);
 
         if (conv) {
+          if (!conv.firstResponseAt) {
+            await db
+              .update(conversations)
+              .set({ firstResponseAt: now })
+              .where(eq(conversations.id, id));
+          }
           const isEmailChannel = conv.channel === "email";
           const isOfflineChat =
             conv.channel === "web_chat" && !realtimeHub.hasActiveVisitor(id);
@@ -203,10 +210,15 @@ export async function POST(
         }
       } catch (emailErr) {
         console.warn("[Outbound Email Warning] Failed to send email reply:", emailErr);
+        emailSendError =
+          emailErr instanceof Error ? emailErr.message : "Failed to send outbound email";
       }
     }
 
-    return NextResponse.json({ message: { ...created, senderName } }, { status: 201 });
+    return NextResponse.json(
+      { message: { ...created, senderName }, emailSendError },
+      { status: 201 }
+    );
   } catch (error) {
     console.error("POST /api/conversations/[id]/messages error:", error);
     return NextResponse.json({ error: "Failed to send message" }, { status: 500 });

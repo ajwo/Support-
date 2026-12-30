@@ -37,6 +37,14 @@ export type RealtimeEvent =
       type: "conversation:updated";
       conversationId: string;
       status?: string;
+      assignedAgent?: { id: string; name: string } | null;
+    }
+  | {
+      type: "conversation:viewing";
+      conversationId: string;
+      agentId: string;
+      agentName: string;
+      isViewing: boolean;
     }
   | {
       type: "contact:updated";

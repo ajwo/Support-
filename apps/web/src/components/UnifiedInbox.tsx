@@ -5,17 +5,22 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowLeft,
   Ban,
+  BarChart3,
   Bold,
   Bot,
   Check,
   CheckCircle2,
   ChevronDown,
   Clock,
+  Command,
   Download,
+  Eye,
   FileText,
   Globe,
+  History,
   Inbox,
   Italic,
   Link2,
@@ -32,16 +37,30 @@ import {
   Search,
   Send,
   Settings,
+  Slash,
   Star,
   StickyNote,
   Tag,
   Trash2,
   Underline,
   User,
+  UserCheck,
+  Volume2,
+  VolumeX,
   X,
+  Zap,
+  ZoomIn,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { sanitizeRichHtml } from "@/lib/sanitize";
+import {
+  COUNTRIES,
+  getAvatarColorClass,
+  getDateDividerLabel,
+  getInitials,
+  getSlaWaitInfo,
+  playNotificationChime,
+} from "@/lib/inboxHelpers";
 
 export interface InboxWebsite {
   id: string;
@@ -126,14 +145,25 @@ export interface InboxConversation {
   messages: InboxMessage[];
 }
 
+export interface InboxCannedResponse {
+  id: string;
+  shortcut: string;
+  title: string;
+  content: string;
+  websiteId: string | null;
+}
+
 interface UnifiedInboxProps {
   initialConversations: InboxConversation[];
   websites: InboxWebsite[];
   initialAvailableTags?: Array<{ id: string; name: string; color: string }>;
+  agents?: Array<{ id: string; name: string }>;
+  initialCannedResponses?: InboxCannedResponse[];
   currentUser?: {
     id: string;
     name: string;
     chatName?: string | null;
+    signature?: string | null;
     email: string;
     role: "admin" | "agent";
   };
@@ -144,6 +174,8 @@ export function UnifiedInbox({
   initialConversations,
   websites,
   initialAvailableTags = [],
+  agents = [],
+  initialCannedResponses = [],
   currentUser,
   usingDemoData,
 }: UnifiedInboxProps) {
@@ -151,11 +183,14 @@ export function UnifiedInbox({
   const [conversations, setConversations] = useState<InboxConversation[]>(initialConversations);
   const [availableTags, setAvailableTags] =
     useState<Array<{ id: string; name: string; color: string }>>(initialAvailableTags);
+  const [cannedResponses, setCannedResponses] =
+    useState<InboxCannedResponse[]>(initialCannedResponses);
   const [selectedId, setSelectedId] = useState<string | null>(
     initialConversations[0]?.id ?? null
   );
   const [statusFilter, setStatusFilter] = useState<"all" | "open" | "pending" | "closed">("open");
   const [channelFilter, setChannelFilter] = useState<"all" | "email" | "web_chat">("all");
+  const [needsReplyOnly, setNeedsReplyOnly] = useState(false);
   const [selectedWebsiteIds, setSelectedWebsiteIds] = useState<string[]>([]);
   const [websiteMenuOpen, setWebsiteMenuOpen] = useState(false);
   const websiteMenuRef = useRef<HTMLDivElement | null>(null);
@@ -170,7 +205,41 @@ export function UnifiedInbox({
   >({});
   const replyEditorRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const threadScrollRef = useRef<HTMLDivElement | null>(null);
   const [composerExpanded, setComposerExpanded] = useState(false);
+  const [activeFormats, setActiveFormats] = useState({
+    bold: false,
+    italic: false,
+    underline: false,
+  });
+  const [slashMenuOpen, setSlashMenuOpen] = useState(false);
+  const [slashQuery, setSlashQuery] = useState("");
+  const [newMacroOpen, setNewMacroOpen] = useState(false);
+  const [newMacroShortcut, setNewMacroShortcut] = useState("");
+  const [newMacroTitle, setNewMacroTitle] = useState("");
+  const [newMacroContent, setNewMacroContent] = useState("");
+  const [sigPreviewOpen, setSigPreviewOpen] = useState(false);
+  const [lightboxImage, setLightboxImage] = useState<{
+    url: string;
+    filename: string;
+  } | null>(null);
+  const [toasts, setToasts] = useState<
+    Array<{ id: string; message: string; type: "info" | "error" }>
+  >([]);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [viewingByConv, setViewingByConv] = useState<
+    Record<string, Array<{ agentId: string; agentName: string }>>
+  >({});
+  const [countryMenuOpen, setCountryMenuOpen] = useState(false);
+  const [countrySearch, setCountrySearch] = useState("");
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [commandQuery, setCommandQuery] = useState("");
+  const [scrollAtBottom, setScrollAtBottom] = useState(true);
+  const [hasNewBelow, setHasNewBelow] = useState(false);
+  const [composeSuggestions, setComposeSuggestions] = useState<
+    Array<{ id: string; name: string | null; email: string | null; countryCode?: string | null }>
+  >([]);
+  const [composeSuggestOpen, setComposeSuggestOpen] = useState(false);
   const [tagInput, setTagInput] = useState("");
   const [tagDropdownOpen, setTagDropdownOpen] = useState(false);
   const [notesDraft, setNotesDraft] = useState("");
@@ -345,6 +414,26 @@ export function UnifiedInbox({
     }
   }
 
+  function addToast(message: string, type: "info" | "error" = "info") {
+    const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev.slice(-3), { id, message, type }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4500);
+  }
+
+  function updateActiveFormats() {
+    try {
+      setActiveFormats({
+        bold: document.queryCommandState("bold"),
+        italic: document.queryCommandState("italic"),
+        underline: document.queryCommandState("underline"),
+      });
+    } catch {
+      // ignore selection outside editor
+    }
+  }
+
   function syncEditorState() {
     const el = replyEditorRef.current;
     if (!el) return;
@@ -353,6 +442,15 @@ export function UnifiedInbox({
     setReplyText(text);
     setReplyHtml(text.trim() ? html : "");
     sendTypingSignal(text.trim().length > 0);
+    updateActiveFormats();
+
+    const slashMatch = text.match(/(?:^|\s)\/([a-zA-Z0-9_-]*)$/);
+    if (slashMatch) {
+      setSlashQuery(slashMatch[1].toLowerCase());
+      setSlashMenuOpen(true);
+    } else {
+      setSlashMenuOpen(false);
+    }
   }
 
   function applyFormat(command: string, value?: string) {
@@ -369,6 +467,123 @@ export function UnifiedInbox({
     }
     syncEditorState();
   }
+
+  function insertMacro(macro: InboxCannedResponse) {
+    const el = replyEditorRef.current;
+    if (!el) return;
+    const firstName =
+      active?.contact.name?.trim().split(/\s+/)[0] || "there";
+    const resolved = macro.content.replace(/\{\{\s*name\s*\}\}/gi, firstName);
+    const currentText = el.innerText ?? "";
+    if (/(?:^|\s)\/[a-zA-Z0-9_-]*$/.test(currentText)) {
+      el.innerText = currentText.replace(/\/[a-zA-Z0-9_-]*$/, resolved);
+    } else {
+      el.innerText = currentText ? `${currentText.trimEnd()} ${resolved}` : resolved;
+    }
+    setSlashMenuOpen(false);
+    el.focus();
+    syncEditorState();
+  }
+
+  async function handleCreateMacro(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newMacroShortcut.trim() || !newMacroTitle.trim() || !newMacroContent.trim()) return;
+    if (usingDemoData) {
+      const demo: InboxCannedResponse = {
+        id: `macro-${Date.now()}`,
+        shortcut: newMacroShortcut.trim().replace(/^\/+/, ""),
+        title: newMacroTitle.trim(),
+        content: newMacroContent.trim(),
+        websiteId: null,
+      };
+      setCannedResponses((prev) => [...prev, demo]);
+      setNewMacroOpen(false);
+      setNewMacroShortcut("");
+      setNewMacroTitle("");
+      setNewMacroContent("");
+      return;
+    }
+    try {
+      const res = await fetch("/api/canned-responses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          shortcut: newMacroShortcut.trim(),
+          title: newMacroTitle.trim(),
+          content: newMacroContent.trim(),
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { cannedResponse: InboxCannedResponse };
+        setCannedResponses((prev) =>
+          [...prev, data.cannedResponse].sort((a, b) =>
+            a.shortcut.localeCompare(b.shortcut)
+          )
+        );
+        setNewMacroOpen(false);
+        setNewMacroShortcut("");
+        setNewMacroTitle("");
+        setNewMacroContent("");
+        addToast(`Saved macro /${data.cannedResponse.shortcut}`);
+      }
+    } catch {
+      addToast("Failed to save macro", "error");
+    }
+  }
+
+  useEffect(() => {
+    if (!composeOpen) return;
+    const q = composeTo.trim().toLowerCase();
+    const timer = setTimeout(async () => {
+      if (usingDemoData) {
+        const seen = new Map<string, { id: string; name: string | null; email: string | null }>();
+        for (const c of conversations) {
+          if (c.contact.email && !seen.has(c.contact.email)) {
+            seen.set(c.contact.email, {
+              id: c.contact.id,
+              name: c.contact.name,
+              email: c.contact.email,
+            });
+          }
+        }
+        const list = Array.from(seen.values()).filter(
+          (c) =>
+            !q ||
+            c.email?.toLowerCase().includes(q) ||
+            c.name?.toLowerCase().includes(q)
+        );
+        setComposeSuggestions(list);
+        const exact = list.find((c) => c.email?.toLowerCase() === q);
+        if (exact?.name && !composeName.trim()) {
+          setComposeName(exact.name);
+        }
+        return;
+      }
+
+      try {
+        const res = await fetch(`/api/contacts?q=${encodeURIComponent(q)}`);
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          contacts: Array<{
+            id: string;
+            name: string | null;
+            email: string | null;
+            countryCode?: string | null;
+          }>;
+        };
+        setComposeSuggestions(data.contacts ?? []);
+        const exact = (data.contacts ?? []).find(
+          (c) => c.email?.toLowerCase() === q
+        );
+        if (exact?.name && !composeName.trim()) {
+          setComposeName(exact.name);
+        }
+      } catch {
+        // ignore search errors
+      }
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [composeOpen, composeTo, usingDemoData]);
 
   async function handleComposeEmail(e: React.FormEvent) {
     e.preventDefault();
@@ -503,6 +718,12 @@ export function UnifiedInbox({
               if (prev.some((c) => c.id === incoming.id)) return prev;
               return [incoming, ...prev];
             });
+            if (soundEnabled) playNotificationChime();
+            addToast(
+              `New ${incoming.channel === "email" ? "email" : "chat"} from ${
+                incoming.contact.name || incoming.contact.email || "Visitor"
+              }`
+            );
           } else if (data.type === "message:new" && data.conversationId && data.message) {
             const convId = data.conversationId;
             const msg = data.message;
@@ -538,6 +759,16 @@ export function UnifiedInbox({
               );
             });
             setTypingByConv((prev) => ({ ...prev, [convId]: false }));
+            if (msg.senderType === "contact") {
+              if (soundEnabled) playNotificationChime();
+              if (convId !== selectedId) {
+                addToast(
+                  `New reply from ${msg.senderName || "Customer"}`
+                );
+              } else if (!scrollAtBottom) {
+                setHasNewBelow(true);
+              }
+            }
             if (msg.senderType === "agent") {
               setAgentTypingByConv((prev) => {
                 if (!prev[convId]) return prev;
@@ -575,11 +806,43 @@ export function UnifiedInbox({
                 });
               }
             }
-          } else if (data.type === "conversation:updated" && data.conversationId && data.status) {
-            const convId = data.conversationId;
-            const status = data.status;
+          } else if (data.type === "conversation:viewing" && data.conversationId) {
+            const d = data as unknown as {
+              conversationId: string;
+              agentId: string;
+              agentName: string;
+              isViewing: boolean;
+            };
+            if (d.agentId && d.agentId !== currentUser?.id) {
+              setViewingByConv((prev) => {
+                const list = prev[d.conversationId] ?? [];
+                const filteredList = list.filter((a) => a.agentId !== d.agentId);
+                return {
+                  ...prev,
+                  [d.conversationId]: d.isViewing
+                    ? [...filteredList, { agentId: d.agentId, agentName: d.agentName }]
+                    : filteredList,
+                };
+              });
+            }
+          } else if (data.type === "conversation:updated" && data.conversationId) {
+            const d = data as unknown as {
+              conversationId: string;
+              status?: InboxConversation["status"];
+              assignedAgent?: { id: string; name: string } | null;
+            };
             setConversations((prev) =>
-              prev.map((c) => (c.id === convId ? { ...c, status } : c))
+              prev.map((c) =>
+                c.id === d.conversationId
+                  ? {
+                      ...c,
+                      ...(d.status ? { status: d.status } : {}),
+                      ...(d.assignedAgent !== undefined
+                        ? { assignedAgent: d.assignedAgent }
+                        : {}),
+                    }
+                  : c
+              )
             );
           } else if (data.type === "contact:updated") {
             const d = data as unknown as {
@@ -665,6 +928,10 @@ export function UnifiedInbox({
         return false;
       }
       if (channelFilter !== "all" && c.channel !== channelFilter) return false;
+      if (needsReplyOnly) {
+        const lastMsg = c.messages[c.messages.length - 1];
+        if (!lastMsg || lastMsg.senderType !== "contact") return false;
+      }
       if (search.trim()) {
         const q = search.toLowerCase();
         const hay = `${c.subject ?? ""} ${c.contact.name ?? ""} ${c.contact.email ?? ""} ${c.website.name} ${c.website.labelName ?? ""}`.toLowerCase();
@@ -672,7 +939,7 @@ export function UnifiedInbox({
       }
       return true;
     });
-  }, [conversations, selectedWebsiteIds, statusFilter, channelFilter, search]);
+  }, [conversations, selectedWebsiteIds, statusFilter, channelFilter, needsReplyOnly, search]);
 
   const statusCounts = useMemo(() => {
     const counts = { all: 0, open: 0, pending: 0, closed: 0 };
@@ -737,15 +1004,108 @@ export function UnifiedInbox({
     });
   }
 
+  const unreadCount = useMemo(() => {
+    let count = 0;
+    for (const c of conversations) {
+      if (c.status === "closed" || c.status === "resolved") continue;
+      const viewedAt = lastViewedAtByConv[c.id];
+      if (!viewedAt || new Date(viewedAt).getTime() < new Date(c.lastMessageAt).getTime()) {
+        count += 1;
+      }
+    }
+    return count;
+  }, [conversations, lastViewedAtByConv]);
+
+  useEffect(() => {
+    document.title =
+      unreadCount > 0 ? `(${unreadCount}) Emfin Support Desk` : "Emfin Support Desk";
+  }, [unreadCount]);
+
   useEffect(() => {
     if (active) {
       markConversationViewed(active.id, active.lastMessageAt);
     }
+    setHasNewBelow(false);
+    setScrollAtBottom(true);
+    setCountryMenuOpen(false);
+    setSlashMenuOpen(false);
   }, [active?.id, active?.lastMessageAt]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [active?.id, active?.messages.length]);
+    if (!active?.id || !currentUser || !wsRef.current || wsRef.current.readyState !== 1) {
+      return;
+    }
+    const convId = active.id;
+    const agentName = currentUser.chatName || currentUser.name;
+    wsRef.current.send(
+      JSON.stringify({
+        type: "conversation:viewing",
+        conversationId: convId,
+        agentId: currentUser.id,
+        agentName,
+        isViewing: true,
+      })
+    );
+    return () => {
+      if (wsRef.current && wsRef.current.readyState === 1) {
+        wsRef.current.send(
+          JSON.stringify({
+            type: "conversation:viewing",
+            conversationId: convId,
+            agentId: currentUser.id,
+            agentName,
+            isViewing: false,
+          })
+        );
+      }
+    };
+  }, [active?.id, wsConnected, currentUser]);
+
+  useEffect(() => {
+    if (scrollAtBottom) {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+      setHasNewBelow(false);
+    }
+  }, [active?.id, active?.messages.length, scrollAtBottom]);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCommandPaletteOpen((o) => !o);
+        setCommandQuery("");
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      const isTypingTarget =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+      if (isTypingTarget) return;
+
+      if (e.key.toLowerCase() === "j" && filtered.length > 0) {
+        e.preventDefault();
+        const idx = filtered.findIndex((c) => c.id === active?.id);
+        const next = filtered[(idx + 1) % filtered.length];
+        if (next) setSelectedId(next.id);
+      } else if (e.key.toLowerCase() === "k" && filtered.length > 0) {
+        e.preventDefault();
+        const idx = filtered.findIndex((c) => c.id === active?.id);
+        const prevIdx = idx <= 0 ? filtered.length - 1 : idx - 1;
+        if (filtered[prevIdx]) setSelectedId(filtered[prevIdx].id);
+      } else if (e.key.toLowerCase() === "r" && active) {
+        e.preventDefault();
+        replyEditorRef.current?.focus();
+      } else if (e.key.toLowerCase() === "e" && active) {
+        e.preventDefault();
+        handleStatusChange("closed");
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [filtered, active]);
 
   function sendTypingSignal(isTyping: boolean) {
     if (!active || isInternalNote || !wsRef.current || wsRef.current.readyState !== 1) return;
@@ -797,6 +1157,7 @@ export function UnifiedInbox({
     );
     setReplyText("");
     setReplyHtml("");
+    setSlashMenuOpen(false);
     setAttachmentsByConv((prev) => {
       if (!prev[active.id]) return prev;
       const next = { ...prev };
@@ -815,7 +1176,7 @@ export function UnifiedInbox({
 
     if (!usingDemoData) {
       try {
-        await fetch(`/api/conversations/${active.id}/messages`, {
+        const res = await fetch(`/api/conversations/${active.id}/messages`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -825,8 +1186,17 @@ export function UnifiedInbox({
             isInternalNote,
           }),
         });
+        if (res.ok) {
+          const resData = (await res.json()) as { emailSendError?: string | null };
+          if (resData.emailSendError) {
+            addToast(`Reply saved, but email failed: ${resData.emailSendError}`, "error");
+          }
+        } else {
+          addToast("Failed to send reply", "error");
+        }
       } catch (err) {
         console.error("Failed to persist message:", err);
+        addToast("Network error while sending reply", "error");
       }
     }
 
@@ -847,6 +1217,27 @@ export function UnifiedInbox({
         });
       } catch (err) {
         console.error("Failed to update status:", err);
+      }
+    }
+  }
+
+  async function handleAssignAgent(agentId: string | null) {
+    if (!active) return;
+    const found = agents.find((a) => a.id === agentId) ?? null;
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.id === active.id ? { ...c, assignedAgent: found } : c
+      )
+    );
+    if (!usingDemoData) {
+      try {
+        await fetch(`/api/conversations/${active.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ assignedAgentId: agentId }),
+        });
+      } catch (err) {
+        console.error("Failed to assign agent:", err);
       }
     }
   }
@@ -1119,6 +1510,30 @@ export function UnifiedInbox({
               {currentUser.name}
             </span>
           )}
+          <button
+            type="button"
+            onClick={() => setCommandPaletteOpen(true)}
+            title="Command Palette (Cmd/Ctrl + K)"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+          >
+            <Command className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
+            <span className="hidden lg:inline">Search</span>
+            <kbd className="hidden rounded bg-slate-100 px-1 py-0.5 text-[10px] font-semibold text-slate-500 dark:bg-slate-700 dark:text-slate-300 lg:inline">
+              ⌘K
+            </kbd>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSoundEnabled((s) => !s)}
+            title={soundEnabled ? "Mute notification sound" : "Enable notification sound"}
+            className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+          >
+            {soundEnabled ? (
+              <Volume2 className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+            ) : (
+              <VolumeX className="h-3.5 w-3.5 text-slate-400" />
+            )}
+          </button>
           {websites.length > 0 && (
             <button
               type="button"
@@ -1136,6 +1551,14 @@ export function UnifiedInbox({
               <span className="hidden sm:inline">Compose Email</span>
             </button>
           )}
+          <Link
+            href="/analytics"
+            title="Analytics"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            <BarChart3 className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
+            <span className="hidden sm:inline">Analytics</span>
+          </Link>
           <Link
             href="/websites"
             title="Settings"
@@ -1218,8 +1641,8 @@ export function UnifiedInbox({
             })}
           </div>
 
-          {/* Sub-filter by Channel (All, Email, Chat) + Multi-select Websites */}
-          <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/70 px-2 py-1.5 text-[11px] dark:border-slate-800 dark:bg-slate-900/60">
+          {/* Sub-filter by Channel (All, Email, Chat) + Needs Reply + Multi-select Websites */}
+          <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-200 bg-slate-50/70 px-2 py-1.5 text-[11px] dark:border-slate-800 dark:bg-slate-900/60">
             <div className="flex items-center gap-1">
               {(
                 [
@@ -1241,6 +1664,19 @@ export function UnifiedInbox({
                   <span className="text-[10px] opacity-75">({ch.count})</span>
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={() => setNeedsReplyOnly((v) => !v)}
+                title="Show only conversations waiting on an agent reply"
+                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-medium transition ${
+                  needsReplyOnly
+                    ? "bg-amber-500 text-white shadow-sm dark:bg-amber-600"
+                    : "text-slate-600 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-800"
+                }`}
+              >
+                <Clock className="h-2.5 w-2.5" />
+                <span>Needs Reply</span>
+              </button>
             </div>
 
             <div ref={websiteMenuRef} className="relative">
@@ -1394,8 +1830,28 @@ export function UnifiedInbox({
 
           <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
             {filtered.length === 0 ? (
-              <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                No conversations match this filter.
+              <div className="flex flex-col items-center gap-2 p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                <Inbox className="h-7 w-7 text-slate-300 dark:text-slate-600" />
+                <p>No conversations match this filter.</p>
+                {(statusFilter !== "all" ||
+                  channelFilter !== "all" ||
+                  selectedWebsiteIds.length > 0 ||
+                  needsReplyOnly ||
+                  search.trim() !== "") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter("all");
+                      setChannelFilter("all");
+                      setSelectedWebsiteIds([]);
+                      setNeedsReplyOnly(false);
+                      setSearch("");
+                    }}
+                    className="mt-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                  >
+                    Clear filters
+                  </button>
+                )}
               </div>
             ) : (
               filtered.map((conv) => {
@@ -1405,12 +1861,22 @@ export function UnifiedInbox({
                 const isViewed =
                   Boolean(viewedAt) &&
                   new Date(viewedAt).getTime() >= new Date(conv.lastMessageAt).getTime();
+                const isUnread = !isViewed && !isSelected;
                 const latestCustomerMsg = [...conv.messages]
                   .reverse()
                   .find((m) => m.senderType === "contact");
                 const lastPublicMsg = [...conv.messages]
                   .reverse()
                   .find((m) => !m.isInternalNote);
+                const slaInfo = getSlaWaitInfo(
+                  conv.lastMessageAt,
+                  lastPublicMsg?.senderType ?? "contact",
+                  conv.status
+                );
+                const initials = getInitials(conv.contact.name, conv.contact.email);
+                const avatarColor = getAvatarColorClass(
+                  conv.contact.id || conv.contact.email || conv.contact.name || conv.id
+                );
                 const rawPreviewText =
                   conv.channel === "web_chat"
                     ? latestCustomerMsg?.bodyText ??
@@ -1456,7 +1922,11 @@ export function UnifiedInbox({
                         markConversationViewed(conv.id, conv.lastMessageAt);
                       }
                     }}
-                    className={`w-full cursor-pointer p-3 text-left transition ${
+                    className={`group relative w-full cursor-pointer p-3 text-left transition ${
+                      isUnread
+                        ? "border-l-2 border-l-blue-600 dark:border-l-blue-400"
+                        : "border-l-2 border-l-transparent"
+                    } ${
                       isChecked
                         ? "bg-amber-50/60 dark:bg-amber-950/20"
                         : isSelected
@@ -1466,6 +1936,54 @@ export function UnifiedInbox({
                         : "bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800/60"
                     }`}
                   >
+                    {/* Hover quick actions */}
+                    <div className="absolute right-2 top-2 z-10 hidden items-center gap-1 rounded-md border border-slate-200 bg-white/95 px-1 py-0.5 shadow-sm backdrop-blur group-hover:flex dark:border-slate-700 dark:bg-slate-800/95">
+                      {conv.status !== "closed" && (
+                        <button
+                          type="button"
+                          title="Close ticket"
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            setConversations((prev) =>
+                              prev.map((c) =>
+                                c.id === conv.id ? { ...c, status: "closed" } : c
+                              )
+                            );
+                            if (!usingDemoData) {
+                              await fetch(`/api/conversations/${conv.id}`, {
+                                method: "PATCH",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ status: "closed" }),
+                              }).catch(() => {});
+                            }
+                          }}
+                          className="rounded p-1 text-slate-500 hover:bg-emerald-50 hover:text-emerald-600 dark:text-slate-400 dark:hover:bg-emerald-950/50 dark:hover:text-emerald-400"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        title="Mark as spam"
+                        onClick={async (e) => {
+                          e.stopPropagation();
+                          setConversations((prev) =>
+                            prev.filter((c) => c.id !== conv.id)
+                          );
+                          if (!usingDemoData) {
+                            await fetch("/api/conversations/bulk", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ ids: [conv.id], action: "spam" }),
+                            }).catch(() => {});
+                          }
+                        }}
+                        className="rounded p-1 text-slate-500 hover:bg-amber-50 hover:text-amber-600 dark:text-slate-400 dark:hover:bg-amber-950/50 dark:hover:text-amber-400"
+                      >
+                        <Ban className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-1.5">
                         <input
@@ -1477,12 +1995,23 @@ export function UnifiedInbox({
                           className="h-3.5 w-3.5 shrink-0 rounded border-slate-300 accent-blue-600"
                         />
                         <span
+                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${avatarColor}`}
+                        >
+                          {initials}
+                        </span>
+                        <span
                           className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold text-white"
                           style={{ backgroundColor: conv.website.labelColor || "#475569" }}
                         >
                           {conv.website.labelName || conv.website.name}
                         </span>
-                        <span className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
+                        <span
+                          className={`truncate text-xs ${
+                            isUnread || isSelected
+                              ? "font-semibold text-slate-900 dark:text-slate-100"
+                              : "font-medium text-slate-700 dark:text-slate-300"
+                          }`}
+                        >
                           {conv.contact.name || conv.contact.email || "Visitor"}
                         </span>
                         <CountryFlag code={conv.contact.countryCode} />
@@ -1499,8 +2028,8 @@ export function UnifiedInbox({
                           />
                         )}
                       </div>
-                      <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-slate-400">
-                        {!isViewed && !isSelected && (
+                      <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-slate-400 group-hover:opacity-0">
+                        {isUnread && (
                           <span
                             title="Unread"
                             className="h-2 w-2 rounded-full bg-blue-600 dark:bg-blue-400"
@@ -1511,7 +2040,13 @@ export function UnifiedInbox({
                     </div>
 
                     {conv.channel === "email" && conv.subject && (
-                      <p className="mt-1 truncate text-xs font-medium text-slate-700 dark:text-slate-300">
+                      <p
+                        className={`mt-1 truncate text-xs ${
+                          isUnread || isSelected
+                            ? "font-semibold text-slate-800 dark:text-slate-200"
+                            : "font-medium text-slate-600 dark:text-slate-400"
+                        }`}
+                      >
                         {conv.subject}
                       </p>
                     )}
@@ -1523,7 +2058,7 @@ export function UnifiedInbox({
                     )}
 
                     <div className="mt-2 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span
                           className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium ${
                             conv.channel === "web_chat"
@@ -1538,6 +2073,19 @@ export function UnifiedInbox({
                           )}
                           {conv.channel === "web_chat" ? "Chat" : "Email"}
                         </span>
+                        {slaInfo && (
+                          <span
+                            title="Waiting for agent reply"
+                            className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                              slaInfo.level === "rose"
+                                ? "bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300"
+                                : "bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300"
+                            }`}
+                          >
+                            <Clock className="h-2.5 w-2.5" />
+                            {slaInfo.label}
+                          </span>
+                        )}
                         {conv.aiActive && (
                           <span className="inline-flex items-center gap-0.5 rounded bg-purple-50 px-1.5 py-0.5 text-[10px] font-medium text-purple-700 dark:bg-purple-950/60 dark:text-purple-300">
                             <Bot className="h-2.5 w-2.5" />
@@ -1603,9 +2151,17 @@ export function UnifiedInbox({
                         #{active.ticketNumber}
                       </span>
                     </div>
-                    <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                      {active.website.name} &middot; {active.website.supportEmail}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                        {active.website.name} &middot; {active.website.supportEmail}
+                      </p>
+                      {(viewingByConv[active.id]?.length ?? 0) > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                          <Eye className="h-2.5 w-2.5" />
+                          {viewingByConv[active.id].map((v) => v.agentName).join(", ")} viewing
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -1653,113 +2209,186 @@ export function UnifiedInbox({
               </div>
 
               {/* Messages */}
-              <div className="flex-1 space-y-3 overflow-y-auto p-5">
-                {active.messages.map((msg) => {
-                  const isContact = msg.senderType === "contact";
-                  const isAi = msg.senderType === "ai";
-                  return (
-                    <div
-                      key={msg.id}
-                      className={`flex flex-col ${
-                        isContact ? "items-start" : "items-end"
-                      }`}
-                    >
-                      <div
-                        className={`max-w-full overflow-hidden rounded-xl px-4 py-2.5 text-sm shadow-sm sm:max-w-xl ${
-                          msg.isInternalNote
-                            ? "border border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/50 dark:text-amber-100"
-                            : isContact
-                            ? "border border-slate-200 bg-white text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
-                            : isAi
-                            ? "border border-purple-200 bg-purple-50 text-purple-950 dark:border-purple-800/60 dark:bg-purple-950/50 dark:text-purple-100"
-                            : "bg-blue-600 text-white"
-                        }`}
-                      >
-                        <div className="mb-1 flex items-center justify-between gap-3 text-[11px] opacity-75">
-                          <div className="flex items-center gap-1.5">
-                            {msg.isInternalNote ? (
-                              <>
-                                <StickyNote className="h-3 w-3" />
-                                <span>Internal Note</span>
-                              </>
-                            ) : isAi ? (
-                              <>
-                                <Bot className="h-3 w-3" />
-                                <span>AI First-Responder</span>
-                              </>
-                            ) : isContact ? (
-                              <span className="inline-flex items-center gap-1">
-                                <span>{active.contact.name || active.contact.email || "Customer"}</span>
-                                <CountryFlag code={active.contact.countryCode} />
-                                {active.contact.isStarred && (
-                                  <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
-                                )}
-                                {active.contact.hasWarning && (
-                                  <AlertTriangle className="h-3 w-3 text-red-500" />
-                                )}
-                              </span>
+              <div className="relative flex min-h-0 flex-1 flex-col">
+                <div
+                  ref={threadScrollRef}
+                  onScroll={(e) => {
+                    const el = e.currentTarget;
+                    const atBottom =
+                      el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+                    setScrollAtBottom(atBottom);
+                    if (atBottom) setHasNewBelow(false);
+                  }}
+                  className="flex-1 overflow-y-auto p-5"
+                >
+                  {active.messages.map((msg, idx) => {
+                    const prevMsg = idx > 0 ? active.messages[idx - 1] : null;
+                    const dateLabel = getDateDividerLabel(msg.createdAt);
+                    const prevDateLabel = prevMsg
+                      ? getDateDividerLabel(prevMsg.createdAt)
+                      : null;
+                    const showDateDivider = dateLabel !== prevDateLabel;
+                    const isGrouped = Boolean(
+                      !showDateDivider &&
+                        prevMsg &&
+                        !msg.isInternalNote &&
+                        !prevMsg.isInternalNote &&
+                        prevMsg.senderType === msg.senderType &&
+                        (prevMsg.senderName ?? "") === (msg.senderName ?? "") &&
+                        new Date(msg.createdAt).getTime() -
+                          new Date(prevMsg.createdAt).getTime() <
+                          2 * 60 * 1000
+                    );
+                    const isContact = msg.senderType === "contact";
+                    const isAi = msg.senderType === "ai";
+                    return (
+                      <div key={msg.id}>
+                        {showDateDivider && (
+                          <div className="my-4 flex items-center justify-center">
+                            <span
+                              suppressHydrationWarning
+                              className="rounded-full border border-slate-200 bg-white/90 px-3 py-0.5 text-[11px] font-medium text-slate-500 shadow-sm dark:border-slate-700 dark:bg-slate-800/90 dark:text-slate-400"
+                            >
+                              {dateLabel}
+                            </span>
+                          </div>
+                        )}
+                        <div
+                          className={`flex flex-col ${
+                            isContact ? "items-start" : "items-end"
+                          } ${idx === 0 || showDateDivider ? "" : isGrouped ? "mt-1" : "mt-3"}`}
+                        >
+                          <div
+                            className={`max-w-full overflow-hidden rounded-xl px-4 py-2.5 text-sm shadow-sm sm:max-w-xl ${
+                              msg.isInternalNote
+                                ? "border border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/50 dark:text-amber-100"
+                                : isContact
+                                ? "border border-slate-200 bg-white text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
+                                : isAi
+                                ? "border border-purple-200 bg-purple-50 text-purple-950 dark:border-purple-800/60 dark:bg-purple-950/50 dark:text-purple-100"
+                                : "bg-blue-600 text-white"
+                            }`}
+                          >
+                            {!isGrouped && (
+                              <div className="mb-1 flex items-center justify-between gap-3 text-[11px] opacity-75">
+                                <div className="flex items-center gap-1.5">
+                                  {msg.isInternalNote ? (
+                                    <>
+                                      <StickyNote className="h-3 w-3" />
+                                      <span>Internal Note</span>
+                                    </>
+                                  ) : isAi ? (
+                                    <>
+                                      <Bot className="h-3 w-3" />
+                                      <span>AI First-Responder</span>
+                                    </>
+                                  ) : isContact ? (
+                                    <span className="inline-flex items-center gap-1">
+                                      <span>
+                                        {active.contact.name ||
+                                          active.contact.email ||
+                                          "Customer"}
+                                      </span>
+                                      <CountryFlag code={active.contact.countryCode} />
+                                      {active.contact.isStarred && (
+                                        <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
+                                      )}
+                                      {active.contact.hasWarning && (
+                                        <AlertTriangle className="h-3 w-3 text-red-500" />
+                                      )}
+                                    </span>
+                                  ) : (
+                                    <span>{msg.senderName || "Agent"}</span>
+                                  )}
+                                </div>
+                                <span
+                                  suppressHydrationWarning
+                                  className="shrink-0 text-[10px]"
+                                >
+                                  {formatListTimestamp(msg.createdAt)}
+                                </span>
+                              </div>
+                            )}
+                            {msg.bodyHtml ? (
+                              <div
+                                className="overflow-x-auto leading-relaxed break-words [&_*]:!max-w-full [&_*]:!min-w-0 [&_*]:!bg-transparent [&_*]:!text-inherit [&_a]:underline [&_img]:!h-auto [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-1 last:[&_p]:mb-0 [&_table]:!w-full [&_td]:!w-auto [&_ul]:list-disc [&_ul]:pl-5"
+                                dangerouslySetInnerHTML={{
+                                  __html: sanitizeRichHtml(msg.bodyHtml),
+                                }}
+                              />
                             ) : (
-                              <span>{msg.senderName || "Agent"}</span>
+                              <p className="whitespace-pre-wrap leading-relaxed">
+                                {msg.bodyText}
+                              </p>
+                            )}
+                            {msg.attachments && msg.attachments.length > 0 && (
+                              <div className="mt-2 space-y-2">
+                                {msg.attachments.map((att) => {
+                                  const isImg = att.contentType.startsWith("image/");
+                                  return isImg ? (
+                                    <button
+                                      key={att.id}
+                                      type="button"
+                                      onClick={() =>
+                                        setLightboxImage({
+                                          url: att.url,
+                                          filename: att.filename,
+                                        })
+                                      }
+                                      className="block overflow-hidden rounded-lg border border-black/10 transition hover:opacity-90 dark:border-white/15"
+                                    >
+                                      <img
+                                        src={att.url}
+                                        alt={att.filename}
+                                        className="max-h-56 w-auto max-w-full object-contain"
+                                      />
+                                    </button>
+                                  ) : (
+                                    <a
+                                      key={att.id}
+                                      href={att.url}
+                                      download={att.filename}
+                                      className="inline-flex max-w-full items-center gap-2 rounded-lg border border-black/10 bg-black/5 px-2.5 py-1.5 text-xs font-medium hover:bg-black/10 dark:border-white/15 dark:bg-white/10 dark:hover:bg-white/15"
+                                    >
+                                      <FileText className="h-3.5 w-3.5 shrink-0" />
+                                      <span className="truncate">{att.filename}</span>
+                                      <Download className="h-3 w-3 shrink-0 opacity-70" />
+                                    </a>
+                                  );
+                                })}
+                              </div>
                             )}
                           </div>
-                          <span suppressHydrationWarning className="shrink-0 text-[10px]">
-                            {formatListTimestamp(msg.createdAt)}
-                          </span>
                         </div>
-                        {msg.bodyHtml ? (
-                          <div
-                            className="overflow-x-auto leading-relaxed break-words [&_*]:!max-w-full [&_*]:!min-w-0 [&_*]:!bg-transparent [&_*]:!text-inherit [&_a]:underline [&_img]:!h-auto [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-1 last:[&_p]:mb-0 [&_table]:!w-full [&_td]:!w-auto [&_ul]:list-disc [&_ul]:pl-5"
-                            dangerouslySetInnerHTML={{
-                              __html: sanitizeRichHtml(msg.bodyHtml),
-                            }}
-                          />
-                        ) : (
-                          <p className="whitespace-pre-wrap leading-relaxed">{msg.bodyText}</p>
-                        )}
-                        {msg.attachments && msg.attachments.length > 0 && (
-                          <div className="mt-2 space-y-2">
-                            {msg.attachments.map((att) => {
-                              const isImg = att.contentType.startsWith("image/");
-                              return isImg ? (
-                                <a
-                                  key={att.id}
-                                  href={att.url}
-                                  download={att.filename}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="block overflow-hidden rounded-lg border border-black/10 dark:border-white/15"
-                                >
-                                  <img
-                                    src={att.url}
-                                    alt={att.filename}
-                                    className="max-h-56 w-auto max-w-full object-contain"
-                                  />
-                                </a>
-                              ) : (
-                                <a
-                                  key={att.id}
-                                  href={att.url}
-                                  download={att.filename}
-                                  className="inline-flex max-w-full items-center gap-2 rounded-lg border border-black/10 bg-black/5 px-2.5 py-1.5 text-xs font-medium hover:bg-black/10 dark:border-white/15 dark:bg-white/10 dark:hover:bg-white/15"
-                                >
-                                  <FileText className="h-3.5 w-3.5 shrink-0" />
-                                  <span className="truncate">{att.filename}</span>
-                                  <Download className="h-3 w-3 shrink-0 opacity-70" />
-                                </a>
-                              );
-                            })}
-                          </div>
-                        )}
                       </div>
+                    );
+                  })}
+                  {typingByConv[active.id] && (
+                    <div className="mt-2 text-xs italic text-slate-500 dark:text-slate-400">
+                      {active.contact.name || "Visitor"} is typing...
                     </div>
-                  );
-                })}
-                {typingByConv[active.id] && (
-                  <div className="text-xs italic text-slate-500 dark:text-slate-400">
-                    {active.contact.name || "Visitor"} is typing...
-                  </div>
+                  )}
+                  <div ref={messagesEndRef} />
+                </div>
+
+                {!scrollAtBottom && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+                      setHasNewBelow(false);
+                      setScrollAtBottom(true);
+                    }}
+                    className={`absolute bottom-3 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium shadow-lg transition ${
+                      hasNewBelow
+                        ? "bg-blue-600 text-white hover:bg-blue-700"
+                        : "border border-slate-200 bg-white/95 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/95 dark:text-slate-200"
+                    }`}
+                  >
+                    <ArrowDown className="h-3.5 w-3.5" />
+                    <span>{hasNewBelow ? "New messages below" : "Jump to latest"}</span>
+                  </button>
                 )}
-                <div ref={messagesEndRef} />
               </div>
 
               {/* Composer */}
@@ -1838,8 +2467,13 @@ export function UnifiedInbox({
                           onMouseDown={(e) => {
                             e.preventDefault();
                             applyFormat("bold");
+                            updateActiveFormats();
                           }}
-                          className="rounded p-1 text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
+                          className={`rounded p-1 transition ${
+                            activeFormats.bold
+                              ? "bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300"
+                              : "text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
+                          }`}
                         >
                           <Bold className="h-3.5 w-3.5" />
                         </button>
@@ -1849,8 +2483,13 @@ export function UnifiedInbox({
                           onMouseDown={(e) => {
                             e.preventDefault();
                             applyFormat("italic");
+                            updateActiveFormats();
                           }}
-                          className="rounded p-1 text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
+                          className={`rounded p-1 transition ${
+                            activeFormats.italic
+                              ? "bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300"
+                              : "text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
+                          }`}
                         >
                           <Italic className="h-3.5 w-3.5" />
                         </button>
@@ -1860,8 +2499,13 @@ export function UnifiedInbox({
                           onMouseDown={(e) => {
                             e.preventDefault();
                             applyFormat("underline");
+                            updateActiveFormats();
                           }}
-                          className="rounded p-1 text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
+                          className={`rounded p-1 transition ${
+                            activeFormats.underline
+                              ? "bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300"
+                              : "text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
+                          }`}
                         >
                           <Underline className="h-3.5 w-3.5" />
                         </button>
@@ -1907,6 +2551,22 @@ export function UnifiedInbox({
                           className="rounded p-1 text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
                         >
                           <Paperclip className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Canned responses (type /)"
+                          onClick={() => {
+                            setSlashMenuOpen((o) => !o);
+                            setSlashQuery("");
+                          }}
+                          className={`inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-medium transition ${
+                            slashMenuOpen
+                              ? "bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300"
+                              : "text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
+                          }`}
+                        >
+                          <Zap className="h-3 w-3" />
+                          <span className="hidden sm:inline">Macros</span>
                         </button>
                       </div>
 
@@ -1969,11 +2629,123 @@ export function UnifiedInbox({
                     )}
 
                     <div className="relative flex-1">
+                      {slashMenuOpen && (
+                        <div className="absolute bottom-full left-0 z-30 mb-1.5 w-80 max-w-full rounded-lg border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-800">
+                          <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-slate-100 pb-1.5 dark:border-slate-700">
+                            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                              Canned Responses
+                            </span>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setNewMacroOpen((v) => !v)}
+                                className="inline-flex items-center gap-0.5 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 hover:bg-blue-100 dark:bg-blue-950/70 dark:text-blue-300"
+                              >
+                                <Plus className="h-2.5 w-2.5" />
+                                New Macro
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setSlashMenuOpen(false)}
+                                className="rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          {newMacroOpen ? (
+                            <div className="space-y-1.5 text-xs">
+                              <input
+                                type="text"
+                                placeholder="Title (e.g. Refund Policy)"
+                                value={newMacroTitle}
+                                onChange={(e) => setNewMacroTitle(e.target.value)}
+                                className="w-full rounded border border-slate-200 bg-slate-50 px-2 py-1 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                              />
+                              <input
+                                type="text"
+                                placeholder="Shortcut (e.g. refund)"
+                                value={newMacroShortcut}
+                                onChange={(e) => setNewMacroShortcut(e.target.value)}
+                                className="w-full rounded border border-slate-200 bg-slate-50 px-2 py-1 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                              />
+                              <textarea
+                                rows={2}
+                                placeholder="Message body (use {{name}} for customer name)..."
+                                value={newMacroContent}
+                                onChange={(e) => setNewMacroContent(e.target.value)}
+                                className="w-full rounded border border-slate-200 bg-slate-50 px-2 py-1 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                              />
+                              <div className="flex justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setNewMacroOpen(false)}
+                                  className="rounded px-2 py-1 text-[11px] text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700"
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={
+                                    !newMacroTitle.trim() ||
+                                    !newMacroShortcut.trim() ||
+                                    !newMacroContent.trim()
+                                  }
+                                  onClick={handleCreateMacro}
+                                  className="rounded bg-blue-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                                >
+                                  Save Macro
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="max-h-48 space-y-1 overflow-y-auto">
+                              {cannedResponses
+                                .filter((m) => {
+                                  if (!slashQuery) return true;
+                                  const q = slashQuery.toLowerCase();
+                                  return (
+                                    m.title.toLowerCase().includes(q) ||
+                                    m.shortcut.toLowerCase().includes(q) ||
+                                    m.content.toLowerCase().includes(q)
+                                  );
+                                })
+                                .map((macro) => (
+                                  <button
+                                    key={macro.id}
+                                    type="button"
+                                    onClick={() => insertMacro(macro)}
+                                    className="flex w-full flex-col rounded-md px-2 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-700/70"
+                                  >
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                                        {macro.title}
+                                      </span>
+                                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-mono text-slate-500 dark:bg-slate-700 dark:text-slate-300">
+                                        /{macro.shortcut}
+                                      </span>
+                                    </div>
+                                    <span className="mt-0.5 line-clamp-1 text-[11px] text-slate-500 dark:text-slate-400">
+                                      {macro.content}
+                                    </span>
+                                  </button>
+                                ))}
+                              {cannedResponses.length === 0 && (
+                                <p className="py-3 text-center text-[11px] text-slate-400">
+                                  No macros yet. Click &ldquo;+ New Macro&rdquo; to create one.
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
                       {!replyText.trim() && (
                         <span className="pointer-events-none absolute left-2.5 top-2.5 text-sm text-slate-400 dark:text-slate-500">
                           {isInternalNote
                             ? "Add a private note for your team..."
-                            : `Reply to ${active.contact.name || active.contact.email || "customer"}...`}
+                            : `Reply to ${active.contact.name || active.contact.email || "customer"}... (type / for macros)`}
                         </span>
                       )}
                       <div
@@ -1982,7 +2754,14 @@ export function UnifiedInbox({
                         role="textbox"
                         aria-multiline="true"
                         onInput={syncEditorState}
+                        onKeyUp={updateActiveFormats}
+                        onMouseUp={updateActiveFormats}
                         onKeyDown={(e) => {
+                          if (e.key === "Escape" && slashMenuOpen) {
+                            e.preventDefault();
+                            setSlashMenuOpen(false);
+                            return;
+                          }
                           if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
                             e.preventDefault();
                             e.currentTarget.closest("form")?.requestSubmit();
@@ -2005,6 +2784,32 @@ export function UnifiedInbox({
                     Send
                   </button>
                 </div>
+
+                {!isInternalNote &&
+                  active.channel === "email" &&
+                  currentUser?.signature && (
+                    <div className="mt-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setSigPreviewOpen((v) => !v)}
+                        className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
+                      >
+                        <ChevronDown
+                          className={`h-3 w-3 transition-transform ${
+                            sigPreviewOpen ? "rotate-180" : ""
+                          }`}
+                        />
+                        <span className="truncate max-w-md">
+                          Signature: {currentUser.signature.split("\n")[0]}
+                        </span>
+                      </button>
+                      {sigPreviewOpen && (
+                        <div className="mt-1 whitespace-pre-wrap rounded border border-slate-100 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-500 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-400">
+                          {currentUser.signature}
+                        </div>
+                      )}
+                    </div>
+                  )}
               </form>
             </>
           ) : (
@@ -2152,28 +2957,82 @@ export function UnifiedInbox({
                   </div>
                 </div>
 
-                {/* Customer Country Selector */}
-                <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px]">
+                {/* Searchable Customer Country Picker */}
+                <div className="relative mt-2.5 flex items-center justify-between gap-2 text-[11px]">
                   <span className="text-slate-500 dark:text-slate-400">Country</span>
-                  <div className="flex items-center gap-1.5">
-                    <CountryFlag code={active.contact.countryCode} />
-                    <select
-                      value={active.contact.countryCode ?? ""}
-                      onChange={(e) => handleCountryChange(e.target.value)}
-                      className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCountryMenuOpen((o) => !o);
+                        setCountrySearch("");
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                     >
-                      <option value="">Unknown</option>
-                      <option value="GB">United Kingdom</option>
-                      <option value="US">United States</option>
-                      <option value="CA">Canada</option>
-                      <option value="AU">Australia</option>
-                      <option value="IE">Ireland</option>
-                      <option value="DE">Germany</option>
-                      <option value="FR">France</option>
-                      <option value="ES">Spain</option>
-                      <option value="IT">Italy</option>
-                      <option value="NL">Netherlands</option>
-                    </select>
+                      <CountryFlag code={active.contact.countryCode} />
+                      <span className="max-w-[120px] truncate">
+                        {COUNTRIES.find((c) => c.code === active.contact.countryCode)
+                          ?.name ||
+                          active.contact.countryCode ||
+                          "Unknown"}
+                      </span>
+                      <ChevronDown className="h-3 w-3 opacity-60" />
+                    </button>
+
+                    {countryMenuOpen && (
+                      <div className="absolute right-0 z-30 mt-1 w-56 rounded-lg border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-800">
+                        <input
+                          type="text"
+                          autoFocus
+                          value={countrySearch}
+                          onChange={(e) => setCountrySearch(e.target.value)}
+                          placeholder="Search country..."
+                          className="mb-1.5 w-full rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                        />
+                        <div className="max-h-44 overflow-y-auto">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handleCountryChange("");
+                              setCountryMenuOpen(false);
+                            }}
+                            className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-700"
+                          >
+                            Unknown / Clear
+                          </button>
+                          {COUNTRIES.filter((c) => {
+                            const q = countrySearch.trim().toLowerCase();
+                            if (!q) return true;
+                            return (
+                              c.name.toLowerCase().includes(q) ||
+                              c.code.toLowerCase().includes(q)
+                            );
+                          }).map((c) => (
+                            <button
+                              key={c.code}
+                              type="button"
+                              onClick={() => {
+                                handleCountryChange(c.code);
+                                setCountryMenuOpen(false);
+                              }}
+                              className={`flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-[11px] hover:bg-slate-100 dark:hover:bg-slate-700 ${
+                                active.contact.countryCode === c.code
+                                  ? "bg-blue-50 font-semibold text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
+                                  : "text-slate-700 dark:text-slate-200"
+                              }`}
+                            >
+                              <span className="flex items-center gap-2 truncate">
+                                <CountryFlag code={c.code} />
+                                <span className="truncate">{c.name}</span>
+                              </span>
+                              <span className="text-[10px] text-slate-400">
+                                {c.code}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -2196,10 +3055,23 @@ export function UnifiedInbox({
                         {active.priority}
                       </dd>
                     </div>
-                    <div className="flex justify-between">
-                      <dt className="text-slate-500 dark:text-slate-400">Assignee</dt>
-                      <dd className="font-medium text-slate-800 dark:text-slate-200">
-                        {active.assignedAgent?.name ?? "Unassigned"}
+                    <div className="flex items-center justify-between gap-2">
+                      <dt className="text-slate-500 dark:text-slate-400">Assigned To</dt>
+                      <dd>
+                        <select
+                          value={active.assignedAgent?.id ?? ""}
+                          onChange={(e) =>
+                            handleAssignAgent(e.target.value || null)
+                          }
+                          className="max-w-[140px] rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-800 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                        >
+                          <option value="">Unassigned</option>
+                          {agents.map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {a.name}
+                            </option>
+                          ))}
+                        </select>
                       </dd>
                     </div>
                   </dl>
@@ -2346,6 +3218,52 @@ export function UnifiedInbox({
                     {savingNotes ? "Saving..." : "Save Notes"}
                   </button>
                 </div>
+
+                {/* Previous Tickets */}
+                {(() => {
+                  const pastTickets = conversations.filter(
+                    (c) => c.contact.id === active.contact.id && c.id !== active.id
+                  );
+                  if (pastTickets.length === 0) return null;
+                  return (
+                    <div className="border-t border-slate-100 pt-4 dark:border-slate-800">
+                      <p className="flex items-center gap-1 font-semibold uppercase tracking-wider text-slate-400">
+                        <History className="h-3 w-3" />
+                        Previous Tickets ({pastTickets.length})
+                      </p>
+                      <div className="mt-2 space-y-1.5">
+                        {pastTickets.slice(0, 6).map((pt) => (
+                          <button
+                            key={pt.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedId(pt.id);
+                              setMobileView("thread");
+                              setMobileDetailsOpen(false);
+                              markConversationViewed(pt.id, pt.lastMessageAt);
+                            }}
+                            className="flex w-full flex-col rounded-lg border border-slate-200 bg-slate-50/60 p-2 text-left transition hover:border-blue-300 hover:bg-blue-50/40 dark:border-slate-800 dark:bg-slate-800/40 dark:hover:border-blue-700 dark:hover:bg-slate-800"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="truncate text-[11px] font-semibold text-slate-800 dark:text-slate-200">
+                                #{pt.ticketNumber} &middot; {pt.subject || "Live Chat"}
+                              </span>
+                              <span className="shrink-0 rounded bg-slate-200/70 px-1.5 py-0.5 text-[9px] font-medium capitalize text-slate-600 dark:bg-slate-700 dark:text-slate-300">
+                                {pt.status}
+                              </span>
+                            </div>
+                            <span
+                              suppressHydrationWarning
+                              className="mt-0.5 text-[10px] text-slate-400"
+                            >
+                              {formatListTimestamp(pt.lastMessageAt)}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             </aside>
           </>
@@ -2390,18 +3308,61 @@ export function UnifiedInbox({
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
+                <div className="relative">
                   <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
                     To Email
                   </label>
                   <input
                     type="email"
                     required
+                    autoComplete="off"
                     value={composeTo}
-                    onChange={(e) => setComposeTo(e.target.value)}
+                    onFocus={() => {
+                      if (composeSuggestions.length > 0) {
+                        setComposeSuggestOpen(true);
+                      }
+                    }}
+                    onBlur={() => {
+                      setTimeout(() => setComposeSuggestOpen(false), 150);
+                    }}
+                    onChange={(e) => {
+                      setComposeTo(e.target.value);
+                      setComposeSuggestOpen(true);
+                    }}
                     placeholder="customer@example.com"
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   />
+                  {composeSuggestOpen && composeSuggestions.length > 0 && (
+                    <div className="absolute left-0 right-0 z-30 mt-1 max-h-48 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-xl dark:border-slate-700 dark:bg-slate-800">
+                      {composeSuggestions.map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            if (c.email) setComposeTo(c.email);
+                            if (c.name) setComposeName(c.name);
+                            setComposeSuggestOpen(false);
+                          }}
+                          className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-700"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-slate-900 dark:text-slate-100">
+                              {c.email || c.name}
+                            </p>
+                            {c.name && c.email && (
+                              <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                                {c.name}
+                              </p>
+                            )}
+                          </div>
+                          {c.countryCode && (
+                            <CountryFlag code={c.countryCode} />
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
@@ -2531,6 +3492,208 @@ export function UnifiedInbox({
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Image Lightbox Modal */}
+      {lightboxImage && (
+        <div
+          onClick={() => setLightboxImage(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative flex max-h-[90vh] max-w-4xl flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-4 border-b border-slate-800 px-4 py-2.5 text-xs text-slate-200">
+              <span className="truncate font-medium">{lightboxImage.filename}</span>
+              <div className="flex items-center gap-2">
+                <a
+                  href={lightboxImage.url}
+                  download={lightboxImage.filename}
+                  className="inline-flex items-center gap-1 rounded-md bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Download
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setLightboxImage(null)}
+                  className="rounded-md p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+            <div className="flex items-center justify-center overflow-auto bg-black/40 p-4">
+              <img
+                src={lightboxImage.url}
+                alt={lightboxImage.filename}
+                className="max-h-[78vh] max-w-full rounded object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Cmd+K Command Palette */}
+      {commandPaletteOpen && (
+        <div
+          onClick={() => setCommandPaletteOpen(false)}
+          className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/50 p-4 pt-20 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+          >
+            <div className="flex items-center gap-2 border-b border-slate-200 px-3 py-2.5 dark:border-slate-800">
+              <Search className="h-4 w-4 text-slate-400" />
+              <input
+                type="text"
+                autoFocus
+                value={commandQuery}
+                onChange={(e) => setCommandQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setCommandPaletteOpen(false);
+                }}
+                placeholder="Jump to ticket #, customer, subject, or action..."
+                className="w-full bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-100"
+              />
+              <kbd className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                ESC
+              </kbd>
+            </div>
+
+            <div className="max-h-80 overflow-y-auto p-2 text-xs">
+              <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Quick Actions
+              </p>
+              <div className="mb-2 space-y-0.5">
+                {websites.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCommandPaletteOpen(false);
+                      if (!composeWebsiteId && websites[0]) {
+                        setComposeWebsiteId(websites[0].id);
+                      }
+                      setComposeOpen(true);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    <Mail className="h-3.5 w-3.5 text-blue-600" />
+                    <span>Compose New Email</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNeedsReplyOnly((v) => !v);
+                    setCommandPaletteOpen(false);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <Clock className="h-3.5 w-3.5 text-amber-500" />
+                  <span>
+                    {needsReplyOnly
+                      ? "Disable Needs Reply Filter"
+                      : "Filter: Needs Reply Only"}
+                  </span>
+                </button>
+                <Link
+                  href="/analytics"
+                  onClick={() => setCommandPaletteOpen(false)}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <BarChart3 className="h-3.5 w-3.5 text-indigo-500" />
+                  <span>Open Analytics Dashboard</span>
+                </Link>
+                <Link
+                  href="/websites"
+                  onClick={() => setCommandPaletteOpen(false)}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <Settings className="h-3.5 w-3.5 text-slate-500" />
+                  <span>Open Settings</span>
+                </Link>
+              </div>
+
+              <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Tickets
+              </p>
+              <div className="space-y-0.5">
+                {conversations
+                  .filter((c) => {
+                    const q = commandQuery.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      `#${c.ticketNumber}`.includes(q) ||
+                      (c.contact.name ?? "").toLowerCase().includes(q) ||
+                      (c.contact.email ?? "").toLowerCase().includes(q) ||
+                      (c.subject ?? "").toLowerCase().includes(q)
+                    );
+                  })
+                  .slice(0, 8)
+                  .map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedId(c.id);
+                        setMobileView("thread");
+                        markConversationViewed(c.id, c.lastMessageAt);
+                        setCommandPaletteOpen(false);
+                      }}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-slate-900 dark:text-slate-100">
+                          #{c.ticketNumber} &middot;{" "}
+                          {c.contact.name || c.contact.email || "Visitor"}
+                        </p>
+                        <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                          {c.subject || "Live Chat"} &middot; {c.website.name}
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] capitalize text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                        {c.status}
+                      </span>
+                    </button>
+                  ))}
+              </div>
+            </div>
+            <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-3 py-1.5 text-[10px] text-slate-400 dark:border-slate-800 dark:bg-slate-950/60">
+              <span>Shortcuts: J/K next/prev ticket &middot; R reply &middot; E close</span>
+              <span>⌘K to toggle</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Toast Notifications */}
+      {toasts.length > 0 && (
+        <div className="fixed bottom-4 right-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
+          {toasts.map((t) => (
+            <div
+              key={t.id}
+              className={`flex items-start justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs shadow-lg backdrop-blur ${
+                t.type === "error"
+                  ? "border-rose-200 bg-rose-50/95 text-rose-900 dark:border-rose-800 dark:bg-rose-950/95 dark:text-rose-100"
+                  : "border-slate-200 bg-white/95 text-slate-800 dark:border-slate-700 dark:bg-slate-800/95 dark:text-slate-100"
+              }`}
+            >
+              <p className="min-w-0 font-medium">{t.message}</p>
+              <button
+                type="button"
+                onClick={() =>
+                  setToasts((prev) => prev.filter((item) => item.id !== t.id))
+                }
+                className="rounded p-0.5 opacity-60 hover:opacity-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
         </div>
       )}
     </div>

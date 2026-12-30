@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db, conversations } from "@support/db";
+import { db, conversations, users } from "@support/db";
 import { eq } from "drizzle-orm";
 import { realtimeHub } from "@/lib/realtime";
 
@@ -12,16 +12,22 @@ export async function PATCH(
     const body = (await req.json()) as {
       status?: "open" | "pending" | "resolved" | "closed";
       priority?: "low" | "normal" | "high" | "urgent";
+      assignedAgentId?: string | null;
     };
 
     const now = new Date();
     const updates: Record<string, unknown> = { updatedAt: now };
     if (body.status) {
       updates.status = body.status;
-      if (body.status === "resolved") updates.resolvedAt = now;
+      if (body.status === "resolved" || body.status === "closed") {
+        updates.resolvedAt = now;
+      }
     }
     if (body.priority) {
       updates.priority = body.priority;
+    }
+    if (body.assignedAgentId !== undefined) {
+      updates.assignedAgentId = body.assignedAgentId || null;
     }
 
     const [updated] = await db
@@ -34,13 +40,28 @@ export async function PATCH(
       return NextResponse.json({ error: "Conversation not found" }, { status: 404 });
     }
 
+    let assignedAgent: { id: string; name: string } | null | undefined = undefined;
+    if (body.assignedAgentId !== undefined) {
+      if (updated.assignedAgentId) {
+        const [u] = await db
+          .select({ id: users.id, name: users.name, chatName: users.chatName })
+          .from(users)
+          .where(eq(users.id, updated.assignedAgentId))
+          .limit(1);
+        assignedAgent = u ? { id: u.id, name: u.chatName || u.name } : null;
+      } else {
+        assignedAgent = null;
+      }
+    }
+
     realtimeHub.broadcastToConversation(id, {
       type: "conversation:updated",
       conversationId: id,
       status: updated.status,
+      ...(assignedAgent !== undefined ? { assignedAgent } : {}),
     });
 
-    return NextResponse.json({ conversation: updated });
+    return NextResponse.json({ conversation: updated, assignedAgent });
   } catch (error) {
     console.error("PATCH /api/conversations/[id] error:", error);
     return NextResponse.json({ error: "Failed to update conversation" }, { status: 500 });

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { db, bootstrapDatabase, conversations, tags, users, websites } from "@support/db";
+import { db, bootstrapDatabase, cannedResponses, conversations, tags, users, websites } from "@support/db";
 import { asc, desc } from "drizzle-orm";
 import { getCurrentUser } from "@/lib/auth";
 import {
@@ -117,15 +117,37 @@ export default async function HomePage() {
     { id: "t3", name: "Premium", color: "#7c3aed" },
     { id: "t4", name: "Bespoke", color: "#059669" },
   ];
+  let agentsList: Array<{ id: string; name: string }> = [];
+  let cannedRows: Array<{
+    id: string;
+    shortcut: string;
+    title: string;
+    content: string;
+    websiteId: string | null;
+  }> = [];
   let usingDemoData = true;
 
   try {
     const dbUsers = await db
       .select({ id: users.id, name: users.name, chatName: users.chatName })
-      .from(users);
+      .from(users)
+      .orderBy(asc(users.name));
+    agentsList = dbUsers.map((u) => ({ id: u.id, name: u.chatName || u.name }));
     const agentNameMap = new Map(
       dbUsers.map((u) => [u.id, u.chatName || u.name])
     );
+
+    const dbCanned = await db
+      .select({
+        id: cannedResponses.id,
+        shortcut: cannedResponses.shortcut,
+        title: cannedResponses.title,
+        content: cannedResponses.content,
+        websiteId: cannedResponses.websiteId,
+      })
+      .from(cannedResponses)
+      .orderBy(asc(cannedResponses.shortcut));
+    cannedRows = dbCanned;
 
     const dbTags = await db.select().from(tags).orderBy(asc(tags.name));
     if (dbTags.length > 0) {
@@ -219,6 +241,8 @@ export default async function HomePage() {
       initialConversations={convRows}
       websites={siteRows}
       initialAvailableTags={availableTags}
+      agents={agentsList}
+      initialCannedResponses={cannedRows}
       currentUser={currentUser}
       usingDemoData={usingDemoData}
     />
