@@ -1873,10 +1873,6 @@ export function UnifiedInbox({
                   lastPublicMsg?.senderType ?? "contact",
                   conv.status
                 );
-                const initials = getInitials(conv.contact.name, conv.contact.email);
-                const avatarColor = getAvatarColorClass(
-                  conv.contact.id || conv.contact.email || conv.contact.name || conv.id
-                );
                 const rawPreviewText =
                   conv.channel === "web_chat"
                     ? latestCustomerMsg?.bodyText ??
@@ -1994,11 +1990,6 @@ export function UnifiedInbox({
                           aria-label={`Select ticket #${conv.ticketNumber}`}
                           className="h-3.5 w-3.5 shrink-0 rounded border-slate-300 accent-blue-600"
                         />
-                        <span
-                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${avatarColor}`}
-                        >
-                          {initials}
-                        </span>
                         <span
                           className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold text-white"
                           style={{ backgroundColor: conv.website.labelColor || "#475569" }}
