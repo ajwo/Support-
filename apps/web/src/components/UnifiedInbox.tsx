@@ -737,7 +737,19 @@ export function UnifiedInbox({
             ) : (
               filtered.map((conv) => {
                 const isSelected = active?.id === conv.id;
-                const lastMsg = conv.messages[conv.messages.length - 1];
+                const latestCustomerMsg = [...conv.messages]
+                  .reverse()
+                  .find((m) => m.senderType === "contact");
+                const lastPublicMsg = [...conv.messages]
+                  .reverse()
+                  .find((m) => !m.isInternalNote);
+                const previewText =
+                  conv.channel === "web_chat"
+                    ? latestCustomerMsg?.bodyText ??
+                      lastPublicMsg?.bodyText ??
+                      "New live chat"
+                    : lastPublicMsg?.bodyText ?? "";
+
                 return (
                   <button
                     key={conv.id}
@@ -778,13 +790,15 @@ export function UnifiedInbox({
                       </span>
                     </div>
 
-                    <p className="mt-0.5 truncate text-xs font-medium text-slate-700 dark:text-slate-300">
-                      {conv.subject || "Live Chat Conversation"}
-                    </p>
+                    {conv.channel === "email" && conv.subject && (
+                      <p className="mt-1 truncate text-xs font-medium text-slate-700 dark:text-slate-300">
+                        {conv.subject}
+                      </p>
+                    )}
 
-                    {lastMsg && (
-                      <p className="mt-1 truncate text-[11px] text-slate-500 dark:text-slate-400">
-                        {lastMsg.bodyText}
+                    {previewText && (
+                      <p className="mt-1 truncate text-xs text-slate-500 dark:text-slate-400">
+                        {previewText}
                       </p>
                     )}
 
