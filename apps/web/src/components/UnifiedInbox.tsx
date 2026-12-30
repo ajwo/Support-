@@ -35,6 +35,7 @@ import {
   Star,
   StickyNote,
   Tag,
+  Trash2,
   Underline,
   User,
   X,
@@ -191,6 +192,82 @@ export function UnifiedInbox({
   const [draggingPane, setDraggingPane] = useState<"left" | "right" | null>(null);
   const [mobileView, setMobileView] = useState<"list" | "thread">("list");
   const [mobileDetailsOpen, setMobileDetailsOpen] = useState(false);
+  const [selectedConvIds, setSelectedConvIds] = useState<string[]>([]);
+  const [bulkConfirmModal, setBulkConfirmModal] = useState<{
+    action: "spam" | "delete";
+    count: number;
+  } | null>(null);
+  const [bulkProcessing, setBulkProcessing] = useState(false);
+
+  function toggleSelectConv(convId: string) {
+    setSelectedConvIds((prev) =>
+      prev.includes(convId) ? prev.filter((id) => id !== convId) : [...prev, convId]
+    );
+  }
+
+  async function handleBulkActionConfirm() {
+    if (!bulkConfirmModal || selectedConvIds.length === 0 || bulkProcessing) return;
+    const { action } = bulkConfirmModal;
+    const idsToProcess = [...selectedConvIds];
+    setBulkProcessing(true);
+
+    try {
+      let targetContactIds: string[] = [];
+      if (!usingDemoData) {
+        const res = await fetch("/api/conversations/bulk", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ids: idsToProcess, action }),
+        });
+        if (!res.ok) {
+          setBulkProcessing(false);
+          return;
+        }
+        const data = (await res.json()) as { contactIds?: string[] };
+        targetContactIds = data.contactIds ?? [];
+      } else {
+        targetContactIds = Array.from(
+          new Set(
+            conversations
+              .filter((c) => idsToProcess.includes(c.id))
+              .map((c) => c.contact.id)
+          )
+        );
+      }
+
+      if (action === "delete") {
+        setConversations((prev) => prev.filter((c) => !idsToProcess.includes(c.id)));
+        if (active && idsToProcess.includes(active.id)) {
+          setSelectedId(null);
+          setMobileView("list");
+        }
+      } else {
+        const contactSet = new Set(targetContactIds);
+        const idSet = new Set(idsToProcess);
+        setConversations((prev) =>
+          prev.map((c) => {
+            const isTargetConv = idSet.has(c.id);
+            const isTargetContact = contactSet.has(c.contact.id);
+            if (!isTargetConv && !isTargetContact) return c;
+            return {
+              ...c,
+              status: isTargetConv ? "closed" : c.status,
+              contact: isTargetContact
+                ? { ...c.contact, isBlocked: true }
+                : c.contact,
+            };
+          })
+        );
+      }
+
+      setSelectedConvIds([]);
+      setBulkConfirmModal(null);
+    } catch (err) {
+      console.error("Bulk action failed:", err);
+    } finally {
+      setBulkProcessing(false);
+    }
+  }
   const [composeOpen, setComposeOpen] = useState(false);
   const [composeWebsiteId, setComposeWebsiteId] = useState(websites[0]?.id ?? "");
   const [composeTo, setComposeTo] = useState("");
@@ -1257,6 +1334,64 @@ export function UnifiedInbox({
             </div>
           </div>
 
+          {filtered.length > 0 && (
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/80 px-3 py-1.5 text-[11px] dark:border-slate-800 dark:bg-slate-900/80">
+              <label className="flex cursor-pointer items-center gap-2 text-slate-600 dark:text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={
+                    filtered.length > 0 &&
+                    filtered.every((c) => selectedConvIds.includes(c.id))
+                  }
+                  onChange={() => {
+                    const allFilteredSelected = filtered.every((c) =>
+                      selectedConvIds.includes(c.id)
+                    );
+                    if (allFilteredSelected) {
+                      const filteredSet = new Set(filtered.map((c) => c.id));
+                      setSelectedConvIds((prev) => prev.filter((id) => !filteredSet.has(id)));
+                    } else {
+                      setSelectedConvIds((prev) =>
+                        Array.from(new Set([...prev, ...filtered.map((c) => c.id)]))
+                      );
+                    }
+                  }}
+                  className="h-3.5 w-3.5 rounded border-slate-300 accent-blue-600"
+                />
+                <span className="font-medium">
+                  {selectedConvIds.length > 0
+                    ? `${selectedConvIds.length} selected`
+                    : "Select all"}
+                </span>
+              </label>
+
+              {selectedConvIds.length > 0 && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setBulkConfirmModal({ action: "spam", count: selectedConvIds.length })
+                    }
+                    className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                  >
+                    <Ban className="h-3 w-3" />
+                    Spam
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setBulkConfirmModal({ action: "delete", count: selectedConvIds.length })
+                    }
+                    className="inline-flex items-center gap-1 rounded border border-rose-300 bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    Delete
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
             {filtered.length === 0 ? (
               <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
@@ -1265,6 +1400,7 @@ export function UnifiedInbox({
             ) : (
               filtered.map((conv) => {
                 const isSelected = active?.id === conv.id;
+                const isChecked = selectedConvIds.includes(conv.id);
                 const viewedAt = lastViewedAtByConv[conv.id];
                 const isViewed =
                   Boolean(viewedAt) &&
@@ -1303,15 +1439,27 @@ export function UnifiedInbox({
                   .trim();
 
                 return (
-                  <button
+                  <div
                     key={conv.id}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => {
                       setSelectedId(conv.id);
                       setMobileView("thread");
                       markConversationViewed(conv.id, conv.lastMessageAt);
                     }}
-                    className={`w-full p-3 text-left transition ${
-                      isSelected
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedId(conv.id);
+                        setMobileView("thread");
+                        markConversationViewed(conv.id, conv.lastMessageAt);
+                      }
+                    }}
+                    className={`w-full cursor-pointer p-3 text-left transition ${
+                      isChecked
+                        ? "bg-amber-50/60 dark:bg-amber-950/20"
+                        : isSelected
                         ? "bg-blue-50/80 dark:bg-blue-950/40"
                         : isViewed
                         ? "bg-slate-100/75 hover:bg-slate-100 dark:bg-slate-800/35 dark:hover:bg-slate-800/60"
@@ -1320,6 +1468,14 @@ export function UnifiedInbox({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={() => toggleSelectConv(conv.id)}
+                          aria-label={`Select ticket #${conv.ticketNumber}`}
+                          className="h-3.5 w-3.5 shrink-0 rounded border-slate-300 accent-blue-600"
+                        />
                         <span
                           className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold text-white"
                           style={{ backgroundColor: conv.website.labelColor || "#475569" }}
@@ -1401,7 +1557,7 @@ export function UnifiedInbox({
                         {formatListTimestamp(conv.lastMessageAt)}
                       </span>
                     </div>
-                  </button>
+                  </div>
                 );
               })
             )}
@@ -2313,6 +2469,67 @@ export function UnifiedInbox({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {bulkConfirmModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-start gap-3">
+              <div
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+                  bulkConfirmModal.action === "delete"
+                    ? "bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400"
+                    : "bg-amber-100 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400"
+                }`}
+              >
+                {bulkConfirmModal.action === "delete" ? (
+                  <Trash2 className="h-4 w-4" />
+                ) : (
+                  <Ban className="h-4 w-4" />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  {bulkConfirmModal.action === "delete"
+                    ? `Delete ${bulkConfirmModal.count} conversation${bulkConfirmModal.count === 1 ? "" : "s"}?`
+                    : `Mark ${bulkConfirmModal.count} conversation${bulkConfirmModal.count === 1 ? "" : "s"} as spam?`}
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  {bulkConfirmModal.action === "delete"
+                    ? "This will permanently delete the selected conversations and all of their messages. This action cannot be undone."
+                    : "This will close the selected conversations and block future emails from these senders."}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={bulkProcessing}
+                onClick={() => setBulkConfirmModal(null)}
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={bulkProcessing}
+                onClick={handleBulkActionConfirm}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-1.5 text-xs font-semibold text-white disabled:opacity-50 ${
+                  bulkConfirmModal.action === "delete"
+                    ? "bg-rose-600 hover:bg-rose-700"
+                    : "bg-amber-600 hover:bg-amber-700"
+                }`}
+              >
+                {bulkProcessing
+                  ? "Processing..."
+                  : bulkConfirmModal.action === "delete"
+                  ? `Delete (${bulkConfirmModal.count})`
+                  : `Mark as Spam (${bulkConfirmModal.count})`}
+              </button>
+            </div>
           </div>
         </div>
       )}
