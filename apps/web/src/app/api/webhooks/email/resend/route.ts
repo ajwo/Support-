@@ -67,23 +67,33 @@ export async function POST(req: NextRequest) {
 
     // Resend email.received webhooks omit body/headers; fetch full received email if needed
     const emailId = typeof emailData.email_id === "string" ? emailData.email_id : null;
-    if (
-      emailId &&
-      emailData.text == null &&
-      emailData.html == null &&
-      process.env.RESEND_API_KEY
-    ) {
-      const fetchRes = await fetch(
-        `https://api.resend.com/emails/receiving/${encodeURIComponent(emailId)}`,
-        {
-          headers: {
-            Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-          },
+    if (emailId && emailData.text == null && emailData.html == null) {
+      if (!process.env.RESEND_API_KEY) {
+        console.warn(
+          "[Resend Webhook] RESEND_API_KEY is not set; cannot fetch email body for",
+          emailId
+        );
+      } else {
+        const fetchRes = await fetch(
+          `https://api.resend.com/emails/receiving/${encodeURIComponent(emailId)}`,
+          {
+            headers: {
+              Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+            },
+          }
+        );
+        if (fetchRes.ok) {
+          const full = (await fetchRes.json()) as Record<string, unknown>;
+          const unwrapped =
+            full.data && typeof full.data === "object"
+              ? (full.data as Record<string, unknown>)
+              : full;
+          emailData = { ...emailData, ...unwrapped };
+        } else {
+          console.warn(
+            `[Resend Webhook] Failed to fetch received email ${emailId}: ${fetchRes.status} ${fetchRes.statusText}`
+          );
         }
-      );
-      if (fetchRes.ok) {
-        const full = (await fetchRes.json()) as Record<string, unknown>;
-        emailData = { ...emailData, ...full };
       }
     }
 
