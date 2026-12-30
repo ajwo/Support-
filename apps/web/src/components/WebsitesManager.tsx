@@ -1193,45 +1193,70 @@ export function WebsitesManager({
                       className="flex flex-wrap items-center justify-between gap-3 px-5 py-3"
                     >
                       {isEditingUser ? (
-                        <div className="flex flex-1 flex-col gap-2">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <input
-                              type="text"
-                              value={editUserName}
-                              onChange={(e) => setEditUserName(e.target.value)}
-                              placeholder="Full Name"
-                              className="min-w-[130px] flex-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                            />
-                            <input
-                              type="text"
-                              value={editUserChatName}
-                              onChange={(e) => setEditUserChatName(e.target.value)}
-                              placeholder="Display Name (chat widget)"
-                              className="min-w-[130px] flex-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                            />
-                            <select
-                              value={editUserRole}
-                              onChange={(e) => setEditUserRole(e.target.value as "admin" | "agent")}
-                              className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                            >
-                              <option value="agent">Agent</option>
-                              <option value="admin">Admin</option>
-                            </select>
-                            <input
-                              type="password"
-                              value={editUserPassword}
-                              onChange={(e) => setEditUserPassword(e.target.value)}
-                              placeholder="New password (optional)"
-                              className="min-w-[150px] rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                        <div className="flex flex-1 flex-col gap-3">
+                          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                            <div>
+                              <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                                Full Name
+                              </label>
+                              <input
+                                type="text"
+                                value={editUserName}
+                                onChange={(e) => setEditUserName(e.target.value)}
+                                placeholder="Full Name"
+                                className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                                Display Name (chat widget)
+                              </label>
+                              <input
+                                type="text"
+                                value={editUserChatName}
+                                onChange={(e) => setEditUserChatName(e.target.value)}
+                                placeholder="e.g. Alex"
+                                className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                                Role
+                              </label>
+                              <select
+                                value={editUserRole}
+                                onChange={(e) => setEditUserRole(e.target.value as "admin" | "agent")}
+                                className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                              >
+                                <option value="agent">Agent</option>
+                                <option value="admin">Admin</option>
+                              </select>
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                                New Password (optional)
+                              </label>
+                              <input
+                                type="password"
+                                value={editUserPassword}
+                                onChange={(e) => setEditUserPassword(e.target.value)}
+                                placeholder="Leave blank to keep"
+                                className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                              />
+                            </div>
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                              Default Email Signature (optional)
+                            </label>
+                            <textarea
+                              rows={2}
+                              value={editUserSignature}
+                              onChange={(e) => setEditUserSignature(e.target.value)}
+                              placeholder="Default Email Signature (optional)"
+                              className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                             />
                           </div>
-                          <textarea
-                            rows={2}
-                            value={editUserSignature}
-                            onChange={(e) => setEditUserSignature(e.target.value)}
-                            placeholder="Default Email Signature (optional)"
-                            className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                          />
                           <div className="flex items-center gap-2">
                             <button
                               type="button"
@@ -1258,9 +1283,13 @@ export function WebsitesManager({
                                 <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                                   {u.name}
                                 </span>
-                                {u.chatName && (
+                                {u.chatName ? (
                                   <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
-                                    Chat: {u.chatName}
+                                    Display: {u.chatName}
+                                  </span>
+                                ) : (
+                                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-400 dark:bg-slate-800 dark:text-slate-500">
+                                    No display name
                                   </span>
                                 )}
                                 <span

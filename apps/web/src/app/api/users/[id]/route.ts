@@ -11,12 +11,14 @@ export async function PATCH(
   if (!currentUser) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (currentUser.role !== "admin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
 
   try {
     const { id } = await context.params;
+    const isSelf = id === currentUser.id;
+    if (currentUser.role !== "admin" && !isSelf) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     const body = (await req.json()) as {
       name?: string;
       chatName?: string | null;
@@ -26,17 +28,19 @@ export async function PATCH(
     };
 
     const updates: Record<string, unknown> = { updatedAt: new Date() };
-    if (body.name?.trim()) updates.name = body.name.trim();
     if (body.chatName !== undefined) updates.chatName = body.chatName?.trim() || null;
     if (body.signature !== undefined) updates.signature = body.signature?.trim() || null;
-    if (body.role === "admin" || body.role === "agent") updates.role = body.role;
-    if (body.password && body.password.length >= 6) {
-      updates.passwordHash = hashPassword(body.password);
-    } else if (body.password && body.password.length > 0 && body.password.length < 6) {
-      return NextResponse.json(
-        { error: "Password must be at least 6 characters" },
-        { status: 400 }
-      );
+    if (currentUser.role === "admin") {
+      if (body.name?.trim()) updates.name = body.name.trim();
+      if (body.role === "admin" || body.role === "agent") updates.role = body.role;
+      if (body.password && body.password.length >= 6) {
+        updates.passwordHash = hashPassword(body.password);
+      } else if (body.password && body.password.length > 0 && body.password.length < 6) {
+        return NextResponse.json(
+          { error: "Password must be at least 6 characters" },
+          { status: 400 }
+        );
+      }
     }
 
     const [updated] = await db
