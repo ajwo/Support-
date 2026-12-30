@@ -1,7 +1,8 @@
 import { asc, eq, isNull, or } from "drizzle-orm";
 import { db, cannedResponses, knowledgeArticles, type AiWebsiteConfig } from "@support/db";
 
-const DEFAULT_GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const DEFAULT_GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+const FALLBACK_GEMINI_MODELS = ["gemini-3.8-flash", "gemini-4-hydrogen"];
 
 export function isGeminiConfigured(): boolean {
   return Boolean(process.env.GEMINI_API_KEY?.trim());
@@ -13,27 +14,26 @@ interface GeminiResponse {
       parts?: Array<{ text?: string }>;
     };
   }>;
-  error?: { message?: string; status?: string };
+  error?: { code?: number; message?: string; status?: string };
 }
 
-export async function callGemini({
+async function requestGeminiModel({
+  model,
+  apiKey,
   systemPrompt,
   userPrompt,
-  temperature = 0.35,
-  jsonMode = false,
+  temperature,
+  jsonMode,
 }: {
+  model: string;
+  apiKey: string;
   systemPrompt: string;
   userPrompt: string;
-  temperature?: number;
-  jsonMode?: boolean;
-}): Promise<string> {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is not configured.");
-  }
-
+  temperature: number;
+  jsonMode: boolean;
+}): Promise<{ ok: boolean; status: number; data: GeminiResponse }> {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    DEFAULT_GEMINI_MODEL
+    model
   )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   const res = await fetch(endpoint, {
@@ -59,21 +59,61 @@ export async function callGemini({
   });
 
   const data = (await res.json()) as GeminiResponse;
-  if (!res.ok) {
-    throw new Error(data.error?.message || `Gemini API error (${res.status})`);
+  return { ok: res.ok, status: res.status, data };
+}
+
+export async function callGemini({
+  systemPrompt,
+  userPrompt,
+  temperature = 0.35,
+  jsonMode = false,
+}: {
+  systemPrompt: string;
+  userPrompt: string;
+  temperature?: number;
+  jsonMode?: boolean;
+}): Promise<string> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    throw new Error("GEMINI_API_KEY is not configured.");
   }
 
-  const text =
-    data.candidates?.[0]?.content?.parts
-      ?.map((p) => p.text ?? "")
-      .join("")
-      .trim() ?? "";
+  const candidates = process.env.GEMINI_MODEL
+    ? [process.env.GEMINI_MODEL]
+    : [DEFAULT_GEMINI_MODEL, ...FALLBACK_GEMINI_MODELS];
 
-  if (!text) {
-    throw new Error("Gemini returned an empty response.");
+  let lastError = "Gemini request failed.";
+  for (const model of candidates) {
+    const { ok, status, data } = await requestGeminiModel({
+      model,
+      apiKey,
+      systemPrompt,
+      userPrompt,
+      temperature,
+      jsonMode,
+    });
+
+    if (ok) {
+      const text =
+        data.candidates?.[0]?.content?.parts
+          ?.map((p) => p.text ?? "")
+          .join("")
+          .trim() ?? "";
+
+      if (!text) {
+        throw new Error("Gemini returned an empty response.");
+      }
+      return text;
+    }
+
+    lastError = data.error?.message || `Gemini API error (${status})`;
+    // Retry next fallback model only if this model is unavailable/not found
+    if (status !== 404) {
+      throw new Error(lastError);
+    }
   }
 
-  return text;
+  throw new Error(lastError);
 }
 
 export async function buildKnowledgeContext(websiteId: string): Promise<string> {
