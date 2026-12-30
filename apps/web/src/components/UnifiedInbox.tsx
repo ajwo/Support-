@@ -1085,8 +1085,13 @@ export function UnifiedInbox({
                       "New live chat"
                     : lastPublicMsg?.bodyText ?? "";
                 const previewText = rawPreviewText
+                  .replace(/<style[\s\S]*?<\/style>/gi, " ")
+                  .replace(/<script[\s\S]*?<\/script>/gi, " ")
+                  .replace(/<head[\s\S]*?<\/head>/gi, " ")
                   .replace(/\[cid:[^\]]*\]?/gi, " ")
                   .replace(/<[^>]+>/g, " ")
+                  .replace(/@[a-z-]+\s*[^{;]*\{[\s\S]*?\}\s*\}/gi, " ")
+                  .replace(/@[a-z-]+\s*\([^)]*\)\s*\{[^}]*\}/gi, " ")
                   .replace(/\s+/g, " ")
                   .trim();
 
@@ -1248,7 +1253,7 @@ export function UnifiedInbox({
                       }`}
                     >
                       <div
-                        className={`max-w-xl rounded-xl px-4 py-2.5 text-sm shadow-sm ${
+                        className={`max-w-full overflow-hidden rounded-xl px-4 py-2.5 text-sm shadow-sm sm:max-w-xl ${
                           msg.isInternalNote
                             ? "border border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/50 dark:text-amber-100"
                             : isContact
@@ -1291,7 +1296,7 @@ export function UnifiedInbox({
                         </div>
                         {msg.bodyHtml ? (
                           <div
-                            className="leading-relaxed break-words [&_*]:!bg-transparent [&_*]:!text-inherit [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-1 last:[&_p]:mb-0 [&_ul]:list-disc [&_ul]:pl-5"
+                            className="overflow-x-auto leading-relaxed break-words [&_*]:!max-w-full [&_*]:!min-w-0 [&_*]:!bg-transparent [&_*]:!text-inherit [&_a]:underline [&_img]:!h-auto [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-1 last:[&_p]:mb-0 [&_table]:!w-full [&_td]:!w-auto [&_ul]:list-disc [&_ul]:pl-5"
                             dangerouslySetInnerHTML={{
                               __html: sanitizeRichHtml(msg.bodyHtml),
                             }}

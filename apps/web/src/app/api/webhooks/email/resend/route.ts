@@ -237,6 +237,7 @@ export async function POST(req: NextRequest) {
 
     const htmlFallback = inbound.htmlBody
       ? inbound.htmlBody
+          .replace(/<head[\s\S]*?<\/head>/gi, " ")
           .replace(/<style[\s\S]*?<\/style>/gi, " ")
           .replace(/<script[\s\S]*?<\/script>/gi, " ")
           .replace(/<[^>]+>/g, " ")
