@@ -1,0 +1,19 @@
+{
+  "name": "support-platform",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@12.21.0",
+  "scripts": {
+    "dev": "pnpm --filter @support/web dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "db:generate": "pnpm --filter @support/db db:generate",
+    "db:migrate": "pnpm --filter @support/db db:migrate",
+    "db:push": "pnpm --filter @support/db db:push",
+    "db:seed": "pnpm --filter @support/db db:seed"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  }
+}

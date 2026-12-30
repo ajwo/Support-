@@ -1,0 +1,516 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import {
+  Bot,
+  CheckCircle2,
+  Clock,
+  Globe,
+  Inbox,
+  Mail,
+  MessageSquare,
+  Search,
+  Send,
+  StickyNote,
+  Tag,
+  User,
+} from "lucide-react";
+
+export interface InboxWebsite {
+  id: string;
+  name: string;
+  domain: string;
+  supportEmail: string;
+}
+
+export interface InboxMessage {
+  id: string;
+  senderType: "contact" | "agent" | "ai" | "system";
+  bodyText: string;
+  isInternalNote: boolean;
+  createdAt: string;
+}
+
+export interface InboxConversation {
+  id: string;
+  ticketNumber: number;
+  channel: "web_chat" | "email";
+  status: "open" | "pending" | "resolved" | "closed";
+  priority: "low" | "normal" | "high" | "urgent";
+  aiActive: boolean;
+  subject: string | null;
+  lastMessageAt: string;
+  website: InboxWebsite;
+  contact: {
+    id: string;
+    name: string | null;
+    email: string | null;
+    customAttributes?: Record<string, unknown>;
+  };
+  assignedAgent: { id: string; name: string } | null;
+  tags: Array<{ id: string; name: string; color: string }>;
+  messages: InboxMessage[];
+}
+
+interface UnifiedInboxProps {
+  initialConversations: InboxConversation[];
+  websites: InboxWebsite[];
+  usingDemoData: boolean;
+}
+
+export function UnifiedInbox({
+  initialConversations,
+  websites,
+  usingDemoData,
+}: UnifiedInboxProps) {
+  const [conversations, setConversations] = useState<InboxConversation[]>(initialConversations);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    initialConversations[0]?.id ?? null
+  );
+  const [view, setView] = useState<"all" | "unassigned" | "chat" | "email" | "resolved">("all");
+  const [websiteFilter, setWebsiteFilter] = useState<string>("all");
+  const [search, setSearch] = useState("");
+  const [replyText, setReplyText] = useState("");
+  const [isInternalNote, setIsInternalNote] = useState(false);
+  const [sending, setSending] = useState(false);
+
+  const filtered = useMemo(() => {
+    return conversations.filter((c) => {
+      if (websiteFilter !== "all" && c.website.id !== websiteFilter) return false;
+      if (view === "unassigned" && c.assignedAgent !== null) return false;
+      if (view === "chat" && c.channel !== "web_chat") return false;
+      if (view === "email" && c.channel !== "email") return false;
+      if (view === "resolved" && c.status !== "resolved" && c.status !== "closed") return false;
+      if (view !== "resolved" && (c.status === "resolved" || c.status === "closed")) return false;
+      if (search.trim()) {
+        const q = search.toLowerCase();
+        const hay = `${c.subject ?? ""} ${c.contact.name ?? ""} ${c.contact.email ?? ""} ${c.website.name}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [conversations, websiteFilter, view, search]);
+
+  const active = useMemo(
+    () => conversations.find((c) => c.id === selectedId) ?? filtered[0] ?? null,
+    [conversations, selectedId, filtered]
+  );
+
+  async function handleSend(e: React.FormEvent) {
+    e.preventDefault();
+    if (!active || !replyText.trim() || sending) return;
+    setSending(true);
+
+    const optimisticMsg: InboxMessage = {
+      id: `temp-${Date.now()}`,
+      senderType: "agent",
+      bodyText: replyText.trim(),
+      isInternalNote,
+      createdAt: new Date().toISOString(),
+    };
+
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.id === active.id
+          ? {
+              ...c,
+              messages: [...c.messages, optimisticMsg],
+              lastMessageAt: optimisticMsg.createdAt,
+            }
+          : c
+      )
+    );
+    setReplyText("");
+
+    if (!usingDemoData) {
+      try {
+        await fetch(`/api/conversations/${active.id}/messages`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            bodyText: optimisticMsg.bodyText,
+            isInternalNote,
+          }),
+        });
+      } catch (err) {
+        console.error("Failed to persist message:", err);
+      }
+    }
+
+    setSending(false);
+  }
+
+  function handleResolveToggle() {
+    if (!active) return;
+    const nextStatus = active.status === "resolved" ? "open" : "resolved";
+    setConversations((prev) =>
+      prev.map((c) => (c.id === active.id ? { ...c, status: nextStatus } : c))
+    );
+  }
+
+  return (
+    <div className="flex h-screen flex-col bg-slate-50">
+      {/* Top Bar */}
+      <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white font-semibold">
+            S
+          </div>
+          <div>
+            <h1 className="text-sm font-semibold text-slate-900">SupportDesk</h1>
+            <p className="text-xs text-slate-500">Unified Chat &amp; Email Inbox</p>
+          </div>
+          {usingDemoData && (
+            <span className="ml-2 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800">
+              Preview Mode (Connect Postgres &amp; run db:seed for live data)
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs">
+            <Globe className="h-3.5 w-3.5 text-slate-500" />
+            <select
+              value={websiteFilter}
+              onChange={(e) => setWebsiteFilter(e.target.value)}
+              className="bg-transparent font-medium text-slate-700 outline-none"
+            >
+              <option value="all">All Websites ({websites.length})</option>
+              {websites.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700">
+            <span className="h-2 w-2 rounded-full bg-emerald-500" />
+            Agent Online
+          </div>
+        </div>
+      </header>
+
+      {/* Main 3-Pane Workspace */}
+      <div className="flex min-h-0 flex-1">
+        {/* Left Rail: Views & Conversation Queue */}
+        <aside className="flex w-80 shrink-0 flex-col border-r border-slate-200 bg-white">
+          <div className="flex gap-1 border-b border-slate-200 p-2 text-xs">
+            {(
+              [
+                { id: "all", label: "Open", icon: Inbox },
+                { id: "unassigned", label: "Unassigned", icon: Clock },
+                { id: "chat", label: "Chat", icon: MessageSquare },
+                { id: "email", label: "Email", icon: Mail },
+                { id: "resolved", label: "Resolved", icon: CheckCircle2 },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setView(tab.id)}
+                  className={`flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1.5 font-medium transition ${
+                    view === tab.id
+                      ? "bg-blue-50 text-blue-700"
+                      : "text-slate-600 hover:bg-slate-100"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="border-b border-slate-200 p-2">
+            <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5">
+              <Search className="h-3.5 w-3.5 text-slate-400" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search tickets or customers..."
+                className="w-full bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-400"
+              />
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+            {filtered.length === 0 ? (
+              <div className="p-6 text-center text-xs text-slate-500">
+                No conversations match this filter.
+              </div>
+            ) : (
+              filtered.map((conv) => {
+                const isSelected = active?.id === conv.id;
+                const lastMsg = conv.messages[conv.messages.length - 1];
+                return (
+                  <button
+                    key={conv.id}
+                    onClick={() => setSelectedId(conv.id)}
+                    className={`w-full p-3 text-left transition ${
+                      isSelected ? "bg-blue-50/70" : "hover:bg-slate-50"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-xs font-semibold text-slate-900">
+                        {conv.contact.name || conv.contact.email || "Visitor"}
+                      </span>
+                      <span className="shrink-0 text-[11px] text-slate-400">
+                        #{conv.ticketNumber}
+                      </span>
+                    </div>
+
+                    <p className="mt-0.5 truncate text-xs font-medium text-slate-700">
+                      {conv.subject || "Live Chat Conversation"}
+                    </p>
+
+                    {lastMsg && (
+                      <p className="mt-1 truncate text-[11px] text-slate-500">
+                        {lastMsg.bodyText}
+                      </p>
+                    )}
+
+                    <div className="mt-2 flex items-center gap-1.5">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                          conv.channel === "web_chat"
+                            ? "bg-indigo-50 text-indigo-700"
+                            : "bg-sky-50 text-sky-700"
+                        }`}
+                      >
+                        {conv.channel === "web_chat" ? (
+                          <MessageSquare className="h-2.5 w-2.5" />
+                        ) : (
+                          <Mail className="h-2.5 w-2.5" />
+                        )}
+                        {conv.channel === "web_chat" ? "Chat" : "Email"}
+                      </span>
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600">
+                        {conv.website.name}
+                      </span>
+                      {conv.aiActive && (
+                        <span className="inline-flex items-center gap-0.5 rounded bg-purple-50 px-1.5 py-0.5 text-[10px] font-medium text-purple-700">
+                          <Bot className="h-2.5 w-2.5" />
+                          AI
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </aside>
+
+        {/* Center Pane: Conversation Thread & Composer */}
+        <main className="flex min-w-0 flex-1 flex-col bg-slate-50">
+          {active ? (
+            <>
+              <div className="flex items-center justify-between border-b border-slate-200 bg-white px-5 py-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h2 className="truncate text-sm font-semibold text-slate-900">
+                      {active.subject || "Live Chat Conversation"}
+                    </h2>
+                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-600">
+                      #{active.ticketNumber}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    {active.website.name} &middot; {active.website.supportEmail}
+                  </p>
+                </div>
+
+                <button
+                  onClick={handleResolveToggle}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                    active.status === "resolved"
+                      ? "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                      : "bg-emerald-600 text-white hover:bg-emerald-700"
+                  }`}
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  {active.status === "resolved" ? "Reopen Ticket" : "Resolve"}
+                </button>
+              </div>
+
+              {/* Messages */}
+              <div className="flex-1 space-y-3 overflow-y-auto p-5">
+                {active.messages.map((msg) => {
+                  const isContact = msg.senderType === "contact";
+                  const isAi = msg.senderType === "ai";
+                  return (
+                    <div
+                      key={msg.id}
+                      className={`flex flex-col ${
+                        isContact ? "items-start" : "items-end"
+                      }`}
+                    >
+                      <div
+                        className={`max-w-xl rounded-xl px-4 py-2.5 text-sm shadow-sm ${
+                          msg.isInternalNote
+                            ? "border border-amber-200 bg-amber-50 text-amber-950"
+                            : isContact
+                            ? "border border-slate-200 bg-white text-slate-900"
+                            : isAi
+                            ? "border border-purple-200 bg-purple-50 text-purple-950"
+                            : "bg-blue-600 text-white"
+                        }`}
+                      >
+                        <div className="mb-1 flex items-center gap-1.5 text-[11px] opacity-75">
+                          {msg.isInternalNote ? (
+                            <>
+                              <StickyNote className="h-3 w-3" />
+                              <span>Internal Note</span>
+                            </>
+                          ) : isAi ? (
+                            <>
+                              <Bot className="h-3 w-3" />
+                              <span>AI First-Responder</span>
+                            </>
+                          ) : isContact ? (
+                            <span>{active.contact.name || "Customer"}</span>
+                          ) : (
+                            <span>Agent</span>
+                          )}
+                        </div>
+                        <p className="whitespace-pre-wrap leading-relaxed">{msg.bodyText}</p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Composer */}
+              <form
+                onSubmit={handleSend}
+                className="border-t border-slate-200 bg-white p-4"
+              >
+                <div className="mb-2 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsInternalNote(false)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                      !isInternalNote
+                        ? "bg-blue-50 text-blue-700"
+                        : "text-slate-500 hover:bg-slate-100"
+                    }`}
+                  >
+                    Reply ({active.channel === "web_chat" ? "Live Chat" : "Email"})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsInternalNote(true)}
+                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium ${
+                      isInternalNote
+                        ? "bg-amber-100 text-amber-900"
+                        : "text-slate-500 hover:bg-slate-100"
+                    }`}
+                  >
+                    <StickyNote className="h-3 w-3" />
+                    Internal Note
+                  </button>
+                </div>
+
+                <div className="flex gap-2">
+                  <textarea
+                    rows={2}
+                    value={replyText}
+                    onChange={(e) => setReplyText(e.target.value)}
+                    placeholder={
+                      isInternalNote
+                        ? "Add a private note for your team..."
+                        : `Reply to ${active.contact.name || "customer"}...`
+                    }
+                    className={`flex-1 resize-none rounded-lg border p-2.5 text-sm outline-none ${
+                      isInternalNote
+                        ? "border-amber-300 bg-amber-50/50 focus:border-amber-400"
+                        : "border-slate-200 bg-white focus:border-blue-500"
+                    }`}
+                  />
+                  <button
+                    type="submit"
+                    disabled={sending || !replyText.trim()}
+                    className="inline-flex items-center gap-1.5 self-end rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    Send
+                  </button>
+                </div>
+              </form>
+            </>
+          ) : (
+            <div className="flex flex-1 items-center justify-center text-sm text-slate-500">
+              Select a conversation to view messages.
+            </div>
+          )}
+        </main>
+
+        {/* Right Sidebar: Customer Context & Ticket Properties */}
+        {active && (
+          <aside className="hidden w-72 shrink-0 flex-col border-l border-slate-200 bg-white p-4 lg:flex">
+            <div className="flex items-center gap-2.5 border-b border-slate-100 pb-4">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-600">
+                <User className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-slate-900">
+                  {active.contact.name || "Anonymous Visitor"}
+                </p>
+                <p className="truncate text-xs text-slate-500">
+                  {active.contact.email || "No email captured"}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 space-y-4 text-xs">
+              <div>
+                <p className="font-semibold uppercase tracking-wider text-slate-400">
+                  Ticket Details
+                </p>
+                <dl className="mt-2 space-y-2">
+                  <div className="flex justify-between">
+                    <dt className="text-slate-500">Status</dt>
+                    <dd className="font-medium capitalize text-slate-800">{active.status}</dd>
+                  </div>
+                  <div className="flex justify-between">
+                    <dt className="text-slate-500">Priority</dt>
+                    <dd className="font-medium capitalize text-slate-800">{active.priority}</dd>
+                  </div>
+                  <div className="flex justify-between">
+                    <dt className="text-slate-500">Assignee</dt>
+                    <dd className="font-medium text-slate-800">
+                      {active.assignedAgent?.name ?? "Unassigned"}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+
+              <div>
+                <p className="flex items-center gap-1 font-semibold uppercase tracking-wider text-slate-400">
+                  <Tag className="h-3 w-3" />
+                  Tags
+                </p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {active.tags.length > 0 ? (
+                    active.tags.map((t) => (
+                      <span
+                        key={t.id}
+                        className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                      >
+                        {t.name}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-slate-400">No tags</span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </aside>
+        )}
+      </div>
+    </div>
+  );
+}
