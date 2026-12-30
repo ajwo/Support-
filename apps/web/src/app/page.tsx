@@ -1,4 +1,4 @@
-import { db, bootstrapDatabase, conversations, websites } from "@support/db";
+import { db, bootstrapDatabase, conversations, tags, websites } from "@support/db";
 import { asc, desc } from "drizzle-orm";
 import {
   UnifiedInbox,
@@ -100,11 +100,22 @@ const DEMO_CONVERSATIONS: InboxConversation[] = [
 export default async function HomePage() {
   let siteRows: InboxWebsite[] = DEMO_WEBSITES;
   let convRows: InboxConversation[] = DEMO_CONVERSATIONS;
+  let availableTags: Array<{ id: string; name: string; color: string }> = [
+    { id: "t1", name: "delivery", color: "#d97706" },
+    { id: "t2", name: "billing", color: "#0284c7" },
+    { id: "t3", name: "Premium", color: "#7c3aed" },
+    { id: "t4", name: "Bespoke", color: "#059669" },
+  ];
   let usingDemoData = true;
 
   try {
     if (process.env.DATABASE_URL) {
       await bootstrapDatabase();
+    }
+
+    const dbTags = await db.select().from(tags).orderBy(asc(tags.name));
+    if (dbTags.length > 0) {
+      availableTags = dbTags.map((t) => ({ id: t.id, name: t.name, color: t.color }));
     }
 
     const dbSites = await db.select().from(websites).orderBy(asc(websites.name));
@@ -186,6 +197,7 @@ export default async function HomePage() {
     <UnifiedInbox
       initialConversations={convRows}
       websites={siteRows}
+      initialAvailableTags={availableTags}
       usingDemoData={usingDemoData}
     />
   );

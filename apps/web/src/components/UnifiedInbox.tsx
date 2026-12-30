@@ -98,15 +98,19 @@ export interface InboxConversation {
 interface UnifiedInboxProps {
   initialConversations: InboxConversation[];
   websites: InboxWebsite[];
+  initialAvailableTags?: Array<{ id: string; name: string; color: string }>;
   usingDemoData: boolean;
 }
 
 export function UnifiedInbox({
   initialConversations,
   websites,
+  initialAvailableTags = [],
   usingDemoData,
 }: UnifiedInboxProps) {
   const [conversations, setConversations] = useState<InboxConversation[]>(initialConversations);
+  const [availableTags, setAvailableTags] =
+    useState<Array<{ id: string; name: string; color: string }>>(initialAvailableTags);
   const [selectedId, setSelectedId] = useState<string | null>(
     initialConversations[0]?.id ?? null
   );
@@ -116,6 +120,7 @@ export function UnifiedInbox({
   const [search, setSearch] = useState("");
   const [replyText, setReplyText] = useState("");
   const [tagInput, setTagInput] = useState("");
+  const [tagDropdownOpen, setTagDropdownOpen] = useState(false);
   const [notesDraft, setNotesDraft] = useState("");
   const [savingNotes, setSavingNotes] = useState(false);
   const [notesSaved, setNotesSaved] = useState(false);
@@ -490,23 +495,36 @@ export function UnifiedInbox({
     if (!active) return;
     const clean = rawName.trim();
     if (!clean) return;
-    if (active.tags.some((t) => t.name.toLowerCase() === clean.toLowerCase())) {
+
+    const existingTag = availableTags.find(
+      (t) => t.name.toLowerCase() === clean.toLowerCase()
+    );
+    const targetName = existingTag ? existingTag.name : clean;
+
+    if (active.tags.some((t) => t.name.toLowerCase() === targetName.toLowerCase())) {
       setTagInput("");
+      setTagDropdownOpen(false);
       return;
     }
 
     if (usingDemoData) {
+      const newTag = existingTag ?? {
+        id: `demo-${Date.now()}`,
+        name: targetName,
+        color: "#64748b",
+      };
+      if (!existingTag) {
+        setAvailableTags((prev) =>
+          [...prev, newTag].sort((a, b) => a.name.localeCompare(b.name))
+        );
+      }
       setConversations((prev) =>
         prev.map((c) =>
-          c.id === active.id
-            ? {
-                ...c,
-                tags: [...c.tags, { id: `demo-${Date.now()}`, name: clean, color: "#64748b" }],
-              }
-            : c
+          c.id === active.id ? { ...c, tags: [...c.tags, newTag] } : c
         )
       );
       setTagInput("");
+      setTagDropdownOpen(false);
       return;
     }
 
@@ -514,16 +532,24 @@ export function UnifiedInbox({
       const res = await fetch(`/api/conversations/${active.id}/tags`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: clean }),
+        body: JSON.stringify({ name: targetName }),
       });
       if (res.ok) {
         const data = (await res.json()) as { tag: { id: string; name: string; color: string } };
+        setAvailableTags((prev) =>
+          prev.some((t) => t.id === data.tag.id)
+            ? prev
+            : [...prev, data.tag].sort((a, b) => a.name.localeCompare(b.name))
+        );
         setConversations((prev) =>
           prev.map((c) =>
-            c.id === active.id ? { ...c, tags: [...c.tags, data.tag] } : c
+            c.id === active.id && !c.tags.some((t) => t.id === data.tag.id)
+              ? { ...c, tags: [...c.tags, data.tag] }
+              : c
           )
         );
         setTagInput("");
+        setTagDropdownOpen(false);
       }
     } catch (err) {
       console.error("Failed to add tag:", err);
@@ -1133,41 +1159,90 @@ export function UnifiedInbox({
                     )}
                   </div>
 
-                  {/* Quick-add common tags & custom tag input */}
-                  <div className="mt-2 flex flex-wrap gap-1">
-                    {["Premium", "Bespoke"].map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => handleAddTag(preset)}
-                        className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-                      >
-                        + {preset}
-                      </button>
-                    ))}
-                  </div>
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      handleAddTag(tagInput);
-                    }}
-                    className="mt-2 flex gap-1.5"
-                  >
-                    <input
-                      type="text"
-                      value={tagInput}
-                      onChange={(e) => setTagInput(e.target.value)}
-                      placeholder="Add tag..."
-                      className="min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                    />
-                    <button
-                      type="submit"
-                      disabled={!tagInput.trim()}
-                      className="inline-flex items-center rounded-md bg-slate-900 px-2 py-1 text-[11px] font-medium text-white hover:bg-slate-800 disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900"
+                  {/* Filterable Tag Suggestions Combobox */}
+                  <div className="relative mt-2">
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        handleAddTag(tagInput);
+                      }}
+                      className="flex gap-1.5"
                     >
-                      <Plus className="h-3 w-3" />
-                    </button>
-                  </form>
+                      <input
+                        type="text"
+                        value={tagInput}
+                        onFocus={() => setTagDropdownOpen(true)}
+                        onBlur={() => setTimeout(() => setTagDropdownOpen(false), 150)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape") setTagDropdownOpen(false);
+                        }}
+                        onChange={(e) => {
+                          setTagInput(e.target.value);
+                          setTagDropdownOpen(true);
+                        }}
+                        placeholder="Add or search tags..."
+                        className="min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!tagInput.trim()}
+                        className="inline-flex items-center rounded-md bg-slate-900 px-2 py-1 text-[11px] font-medium text-white hover:bg-slate-800 disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900"
+                      >
+                        <Plus className="h-3 w-3" />
+                      </button>
+                    </form>
+
+                    {tagDropdownOpen && (() => {
+                      const q = tagInput.trim().toLowerCase();
+                      const appliedNames = new Set(
+                        active.tags.map((t) => t.name.toLowerCase())
+                      );
+                      const matching = availableTags.filter(
+                        (t) =>
+                          !appliedNames.has(t.name.toLowerCase()) &&
+                          (q === "" || t.name.toLowerCase().includes(q))
+                      );
+                      const exactExists =
+                        q !== "" &&
+                        availableTags.some((t) => t.name.toLowerCase() === q);
+
+                      if (matching.length === 0 && (q === "" || exactExists)) {
+                        return null;
+                      }
+
+                      return (
+                        <div className="absolute left-0 right-0 z-20 mt-1 max-h-40 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-800">
+                          {matching.map((t) => (
+                            <button
+                              key={t.id}
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                handleAddTag(t.name);
+                              }}
+                              className="flex w-full items-center justify-between px-2.5 py-1.5 text-left text-[11px] text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-700"
+                            >
+                              <span>{t.name}</span>
+                              <span className="text-[10px] text-slate-400">Add</span>
+                            </button>
+                          ))}
+                          {q !== "" && !exactExists && (
+                            <button
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                handleAddTag(tagInput);
+                              }}
+                              className="flex w-full items-center gap-1.5 border-t border-slate-100 px-2.5 py-1.5 text-left text-[11px] font-medium text-blue-600 hover:bg-blue-50 dark:border-slate-700 dark:text-blue-400 dark:hover:bg-slate-700"
+                            >
+                              <Plus className="h-3 w-3" />
+                              Create &ldquo;{tagInput.trim()}&rdquo;
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()}
+                  </div>
                 </div>
 
                 {/* Customer Notes */}

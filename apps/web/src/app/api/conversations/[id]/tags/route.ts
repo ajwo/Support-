@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, conversationTags, tags } from "@support/db";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ilike } from "drizzle-orm";
 
 export async function POST(
   req: NextRequest,
@@ -18,7 +18,7 @@ export async function POST(
     let [tag] = await db
       .select()
       .from(tags)
-      .where(eq(tags.name, cleanName));
+      .where(ilike(tags.name, cleanName));
 
     if (!tag) {
       [tag] = await db
