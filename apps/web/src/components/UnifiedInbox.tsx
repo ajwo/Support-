@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   Bot,
   CheckCircle2,
+  ChevronDown,
   Clock,
   ExternalLink,
   Globe,
@@ -116,7 +117,9 @@ export function UnifiedInbox({
   );
   const [statusFilter, setStatusFilter] = useState<"all" | "open" | "pending" | "closed">("open");
   const [channelFilter, setChannelFilter] = useState<"all" | "email" | "web_chat">("all");
-  const [websiteFilter, setWebsiteFilter] = useState<string>("all");
+  const [selectedWebsiteIds, setSelectedWebsiteIds] = useState<string[]>([]);
+  const [websiteMenuOpen, setWebsiteMenuOpen] = useState(false);
+  const websiteMenuRef = useRef<HTMLDivElement | null>(null);
   const [search, setSearch] = useState("");
   const [replyText, setReplyText] = useState("");
   const [tagInput, setTagInput] = useState("");
@@ -305,9 +308,31 @@ export function UnifiedInbox({
     };
   }, [usingDemoData]);
 
+  useEffect(() => {
+    if (!websiteMenuOpen) return;
+    function onMouseDown(e: MouseEvent) {
+      if (websiteMenuRef.current && !websiteMenuRef.current.contains(e.target as Node)) {
+        setWebsiteMenuOpen(false);
+      }
+    }
+    window.addEventListener("mousedown", onMouseDown);
+    return () => window.removeEventListener("mousedown", onMouseDown);
+  }, [websiteMenuOpen]);
+
+  function toggleWebsiteFilter(siteId: string) {
+    setSelectedWebsiteIds((prev) =>
+      prev.includes(siteId) ? prev.filter((id) => id !== siteId) : [...prev, siteId]
+    );
+  }
+
   const filtered = useMemo(() => {
     return conversations.filter((c) => {
-      if (websiteFilter !== "all" && c.website.id !== websiteFilter) return false;
+      if (
+        selectedWebsiteIds.length > 0 &&
+        !selectedWebsiteIds.includes(c.website.id)
+      ) {
+        return false;
+      }
       if (statusFilter === "open" && c.status !== "open") return false;
       if (statusFilter === "pending" && c.status !== "pending") return false;
       if (statusFilter === "closed" && c.status !== "closed" && c.status !== "resolved") {
@@ -321,7 +346,7 @@ export function UnifiedInbox({
       }
       return true;
     });
-  }, [conversations, websiteFilter, statusFilter, channelFilter, search]);
+  }, [conversations, selectedWebsiteIds, statusFilter, channelFilter, search]);
 
   const active = useMemo(
     () => conversations.find((c) => c.id === selectedId) ?? filtered[0] ?? null,
@@ -616,24 +641,6 @@ export function UnifiedInbox({
             Test Live Widget
           </Link>
 
-          <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800">
-            <Globe className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
-            <select
-              value={websiteFilter}
-              onChange={(e) => setWebsiteFilter(e.target.value)}
-              className="bg-transparent font-medium text-slate-700 outline-none dark:text-slate-200"
-            >
-              <option value="all" className="dark:bg-slate-900">
-                All Websites ({websites.length})
-              </option>
-              {websites.map((w) => (
-                <option key={w.id} value={w.id} className="dark:bg-slate-900">
-                  {w.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
           <ThemeToggle />
 
           <div
@@ -692,28 +699,97 @@ export function UnifiedInbox({
             })}
           </div>
 
-          {/* Sub-filter by Channel: All, Email, Chat */}
-          <div className="flex items-center gap-1 border-b border-slate-200 bg-slate-50/70 px-2 py-1.5 text-[11px] dark:border-slate-800 dark:bg-slate-900/60">
-            <span className="mr-1 font-medium text-slate-400">Channel:</span>
-            {(
-              [
-                { id: "all", label: "All" },
-                { id: "email", label: "Email" },
-                { id: "web_chat", label: "Chat" },
-              ] as const
-            ).map((ch) => (
+          {/* Sub-filter by Channel (All, Email, Chat) + Multi-select Websites */}
+          <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/70 px-2 py-1.5 text-[11px] dark:border-slate-800 dark:bg-slate-900/60">
+            <div className="flex items-center gap-1">
+              {(
+                [
+                  { id: "all", label: "All" },
+                  { id: "email", label: "Email" },
+                  { id: "web_chat", label: "Chat" },
+                ] as const
+              ).map((ch) => (
+                <button
+                  key={ch.id}
+                  onClick={() => setChannelFilter(ch.id)}
+                  className={`rounded px-2 py-0.5 font-medium transition ${
+                    channelFilter === ch.id
+                      ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                      : "text-slate-600 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-800"
+                  }`}
+                >
+                  {ch.label}
+                </button>
+              ))}
+            </div>
+
+            <div ref={websiteMenuRef} className="relative">
               <button
-                key={ch.id}
-                onClick={() => setChannelFilter(ch.id)}
-                className={`rounded px-2 py-0.5 font-medium transition ${
-                  channelFilter === ch.id
-                    ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-                    : "text-slate-600 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-800"
+                type="button"
+                onClick={() => setWebsiteMenuOpen((o) => !o)}
+                className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-medium transition ${
+                  selectedWebsiteIds.length > 0
+                    ? "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
+                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                 }`}
               >
-                {ch.label}
+                <Globe className="h-3 w-3 shrink-0" />
+                <span className="max-w-[110px] truncate">
+                  {selectedWebsiteIds.length === 0
+                    ? "All Websites"
+                    : selectedWebsiteIds.length === 1
+                    ? websites.find((w) => w.id === selectedWebsiteIds[0])?.labelName ||
+                      websites.find((w) => w.id === selectedWebsiteIds[0])?.name ||
+                      "1 Site"
+                    : `${selectedWebsiteIds.length} Sites`}
+                </span>
+                <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
               </button>
-            ))}
+
+              {websiteMenuOpen && (
+                <div className="absolute right-0 z-30 mt-1 w-52 rounded-lg border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedWebsiteIds([])}
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-700"
+                  >
+                    <input
+                      type="checkbox"
+                      readOnly
+                      checked={selectedWebsiteIds.length === 0}
+                      className="h-3.5 w-3.5 rounded border-slate-300 accent-blue-600"
+                    />
+                    <span>All Websites ({websites.length})</span>
+                  </button>
+                  <div className="my-1 border-t border-slate-100 dark:border-slate-700" />
+                  <div className="max-h-48 overflow-y-auto">
+                    {websites.map((w) => {
+                      const checked = selectedWebsiteIds.includes(w.id);
+                      return (
+                        <button
+                          key={w.id}
+                          type="button"
+                          onClick={() => toggleWebsiteFilter(w.id)}
+                          className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[11px] text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-700"
+                        >
+                          <input
+                            type="checkbox"
+                            readOnly
+                            checked={checked}
+                            className="h-3.5 w-3.5 rounded border-slate-300 accent-blue-600"
+                          />
+                          <span
+                            className="h-2.5 w-2.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: w.labelColor || "#475569" }}
+                          />
+                          <span className="truncate">{w.labelName || w.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="border-b border-slate-200 p-2 dark:border-slate-800">
