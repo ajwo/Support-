@@ -1096,31 +1096,36 @@ export function UnifiedInbox({
                             : "bg-blue-600 text-white"
                         }`}
                       >
-                        <div className="mb-1 flex items-center gap-1.5 text-[11px] opacity-75">
-                          {msg.isInternalNote ? (
-                            <>
-                              <StickyNote className="h-3 w-3" />
-                              <span>Internal Note</span>
-                            </>
-                          ) : isAi ? (
-                            <>
-                              <Bot className="h-3 w-3" />
-                              <span>AI First-Responder</span>
-                            </>
-                          ) : isContact ? (
-                            <span className="inline-flex items-center gap-1">
-                              <span>{active.contact.name || "Customer"}</span>
-                              <CountryFlag code={active.contact.countryCode} />
-                              {active.contact.isStarred && (
-                                <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
-                              )}
-                              {active.contact.hasWarning && (
-                                <AlertTriangle className="h-3 w-3 text-red-500" />
-                              )}
-                            </span>
-                          ) : (
-                            <span>{msg.senderName || "Agent"}</span>
-                          )}
+                        <div className="mb-1 flex items-center justify-between gap-3 text-[11px] opacity-75">
+                          <div className="flex items-center gap-1.5">
+                            {msg.isInternalNote ? (
+                              <>
+                                <StickyNote className="h-3 w-3" />
+                                <span>Internal Note</span>
+                              </>
+                            ) : isAi ? (
+                              <>
+                                <Bot className="h-3 w-3" />
+                                <span>AI First-Responder</span>
+                              </>
+                            ) : isContact ? (
+                              <span className="inline-flex items-center gap-1">
+                                <span>{active.contact.name || "Customer"}</span>
+                                <CountryFlag code={active.contact.countryCode} />
+                                {active.contact.isStarred && (
+                                  <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
+                                )}
+                                {active.contact.hasWarning && (
+                                  <AlertTriangle className="h-3 w-3 text-red-500" />
+                                )}
+                              </span>
+                            ) : (
+                              <span>{msg.senderName || "Agent"}</span>
+                            )}
+                          </div>
+                          <span suppressHydrationWarning className="shrink-0 text-[10px]">
+                            {formatListTimestamp(msg.createdAt)}
+                          </span>
                         </div>
                         <p className="whitespace-pre-wrap leading-relaxed">{msg.bodyText}</p>
                       </div>
