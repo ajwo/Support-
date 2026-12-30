@@ -12,6 +12,7 @@ export default async function WebsitesPage() {
       domain: websites.domain,
       siteKey: websites.siteKey,
       supportEmail: websites.supportEmail,
+      widgetTheme: websites.widgetTheme,
     })
     .from(websites)
     .orderBy(asc(websites.name));

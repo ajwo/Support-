@@ -295,10 +295,10 @@ export function UnifiedInbox({
       <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4">
         <div className="flex items-center gap-3">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white font-semibold">
-            S
+            E
           </div>
           <div>
-            <h1 className="text-sm font-semibold text-slate-900">SupportDesk</h1>
+            <h1 className="text-sm font-semibold text-slate-900">Emfin Support Desk</h1>
             <p className="text-xs text-slate-500">Unified Chat &amp; Email Inbox</p>
           </div>
           {usingDemoData && (
