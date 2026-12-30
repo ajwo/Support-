@@ -38,6 +38,7 @@ export interface InboxWebsite {
 export interface InboxMessage {
   id: string;
   senderType: "contact" | "agent" | "ai" | "system";
+  senderName?: string | null;
   bodyText: string;
   isInternalNote: boolean;
   createdAt: string;
@@ -101,7 +102,13 @@ interface UnifiedInboxProps {
   initialConversations: InboxConversation[];
   websites: InboxWebsite[];
   initialAvailableTags?: Array<{ id: string; name: string; color: string }>;
-  currentUser?: { id: string; name: string; email: string; role: "admin" | "agent" };
+  currentUser?: {
+    id: string;
+    name: string;
+    chatName?: string | null;
+    email: string;
+    role: "admin" | "agent";
+  };
   usingDemoData: boolean;
 }
 
@@ -452,6 +459,7 @@ export function UnifiedInbox({
     const optimisticMsg: InboxMessage = {
       id: `temp-${Date.now()}`,
       senderType: "agent",
+      senderName: currentUser ? currentUser.chatName || currentUser.name : "Agent",
       bodyText: replyText.trim(),
       isInternalNote,
       createdAt: new Date().toISOString(),
@@ -1111,7 +1119,7 @@ export function UnifiedInbox({
                               )}
                             </span>
                           ) : (
-                            <span>Agent</span>
+                            <span>{msg.senderName || "Agent"}</span>
                           )}
                         </div>
                         <p className="whitespace-pre-wrap leading-relaxed">{msg.bodyText}</p>

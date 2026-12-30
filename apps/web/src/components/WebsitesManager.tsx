@@ -51,6 +51,7 @@ export interface TagRow {
 export interface UserRow {
   id: string;
   name: string;
+  chatName?: string | null;
   email: string;
   role: "admin" | "agent";
 }
@@ -112,6 +113,7 @@ export function WebsitesManager({
   // Users state (admin-only)
   const [usersList, setUsersList] = useState<UserRow[]>(initialUsers);
   const [newUserName, setNewUserName] = useState("");
+  const [newUserChatName, setNewUserChatName] = useState("");
   const [newUserEmail, setNewUserEmail] = useState("");
   const [newUserPassword, setNewUserPassword] = useState("");
   const [newUserRole, setNewUserRole] = useState<"admin" | "agent">("agent");
@@ -120,6 +122,7 @@ export function WebsitesManager({
 
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [editUserName, setEditUserName] = useState("");
+  const [editUserChatName, setEditUserChatName] = useState("");
   const [editUserRole, setEditUserRole] = useState<"admin" | "agent">("agent");
   const [editUserPassword, setEditUserPassword] = useState("");
   const [savingUser, setSavingUser] = useState(false);
@@ -351,6 +354,7 @@ export function WebsitesManager({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: newUserName.trim(),
+          chatName: newUserChatName.trim() || null,
           email: newUserEmail.trim(),
           password: newUserPassword,
           role: newUserRole,
@@ -364,6 +368,7 @@ export function WebsitesManager({
           [...prev, data.user!].sort((a, b) => a.name.localeCompare(b.name))
         );
         setNewUserName("");
+        setNewUserChatName("");
         setNewUserEmail("");
         setNewUserPassword("");
         setNewUserRole("agent");
@@ -376,6 +381,7 @@ export function WebsitesManager({
   function startEditUser(u: UserRow) {
     setEditingUserId(u.id);
     setEditUserName(u.name);
+    setEditUserChatName(u.chatName ?? "");
     setEditUserRole(u.role);
     setEditUserPassword("");
     setUserError(null);
@@ -391,6 +397,7 @@ export function WebsitesManager({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: editUserName.trim(),
+          chatName: editUserChatName.trim() || null,
           role: editUserRole,
           password: editUserPassword || undefined,
         }),
@@ -1084,7 +1091,7 @@ export function WebsitesManager({
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 Add Team User
               </h2>
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-4">
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-5">
                 <input
                   type="text"
                   value={newUserName}
@@ -1092,6 +1099,13 @@ export function WebsitesManager({
                   placeholder="Full Name"
                   className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   required
+                />
+                <input
+                  type="text"
+                  value={newUserChatName}
+                  onChange={(e) => setNewUserChatName(e.target.value)}
+                  placeholder="Chat Name (optional)"
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 />
                 <input
                   type="email"
@@ -1153,7 +1167,15 @@ export function WebsitesManager({
                             type="text"
                             value={editUserName}
                             onChange={(e) => setEditUserName(e.target.value)}
-                            className="min-w-[140px] flex-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                            placeholder="Full Name"
+                            className="min-w-[130px] flex-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                          />
+                          <input
+                            type="text"
+                            value={editUserChatName}
+                            onChange={(e) => setEditUserChatName(e.target.value)}
+                            placeholder="Chat Display Name"
+                            className="min-w-[130px] flex-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                           />
                           <select
                             value={editUserRole}
@@ -1194,6 +1216,11 @@ export function WebsitesManager({
                                 <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                                   {u.name}
                                 </span>
+                                {u.chatName && (
+                                  <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
+                                    Chat: {u.chatName}
+                                  </span>
+                                )}
                                 <span
                                   className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                                     u.role === "admin"

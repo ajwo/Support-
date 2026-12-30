@@ -98,21 +98,6 @@ export default function LoginPage() {
             {loading ? "Signing in..." : "Sign In"}
           </button>
         </form>
-
-        <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-[11px] text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-400">
-          <p className="font-semibold text-slate-700 dark:text-slate-300">
-            Starter Admin Account
-          </p>
-          <p className="mt-1">
-            Email: <code className="font-mono">alex@company.com</code>
-          </p>
-          <p>
-            Password: <code className="font-mono">admin1234</code>
-          </p>
-          <p className="mt-1 text-[10px] opacity-80">
-            Change this password or add your own admin user under Settings &rarr; Users.
-          </p>
-        </div>
       </div>
     </div>
   );

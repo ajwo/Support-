@@ -44,6 +44,7 @@ export default async function WebsitesPage() {
           .select({
             id: users.id,
             name: users.name,
+            chatName: users.chatName,
             email: users.email,
             role: users.role,
           })

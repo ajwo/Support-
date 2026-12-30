@@ -73,16 +73,22 @@
     var msgsHtml = state.messages
       .map(function (m) {
         var isVisitor = m.senderType === "contact";
+        var senderLabel =
+          !isVisitor && m.senderName
+            ? '<div class="sender-name">' + escapeHtml(m.senderName) + "</div>"
+            : "";
         return (
           '<div class="msg-row ' +
           (isVisitor ? "visitor" : "agent") +
-          '"><div class="bubble ' +
+          '"><div class="msg-wrap">' +
+          senderLabel +
+          '<div class="bubble ' +
           (isVisitor ? "visitor" : "agent") +
           '" style="' +
           (isVisitor ? "background:" + color + ";color:#fff;" : "") +
           '">' +
           escapeHtml(m.bodyText) +
-          "</div></div>"
+          "</div></div></div>"
         );
       })
       .join("");
@@ -154,7 +160,9 @@
       ".msg-row { display: flex; }" +
       ".msg-row.visitor { justify-content: flex-end; }" +
       ".msg-row.agent { justify-content: flex-start; }" +
-      ".bubble { max-width: 80%; padding: 9px 12px; border-radius: 12px; font-size: 13px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }" +
+      ".msg-wrap { max-width: 80%; display: flex; flex-direction: column; }" +
+      ".sender-name { font-size: 10px; font-weight: 600; color: #64748b; margin: 0 0 2px 4px; }" +
+      ".bubble { padding: 9px 12px; border-radius: 12px; font-size: 13px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }" +
       ".bubble.agent { background: #fff; color: #0f172a; border: 1px solid #e2e8f0; }" +
       ".typing { font-size: 11px; color: #64748b; padding: 2px 4px; }" +
       ".form { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid #e2e8f0; background: #fff; }" +

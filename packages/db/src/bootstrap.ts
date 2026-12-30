@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS "users" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
   "email" text NOT NULL UNIQUE,
   "name" text NOT NULL,
+  "chat_name" text,
   "password_hash" text NOT NULL,
   "role" "user_role" DEFAULT 'agent' NOT NULL,
   "status" "agent_status" DEFAULT 'offline' NOT NULL,
@@ -60,6 +61,8 @@ CREATE TABLE IF NOT EXISTS "users" (
   "created_at" timestamp with time zone DEFAULT now() NOT NULL,
   "updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
+
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "chat_name" text;
 
 CREATE TABLE IF NOT EXISTS "contacts" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,

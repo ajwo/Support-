@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db, contacts, conversations, messages, websites } from "@support/db";
+import { db, contacts, conversations, messages, users, websites } from "@support/db";
 import { asc, eq } from "drizzle-orm";
 import { realtimeHub } from "@/lib/realtime";
 
@@ -78,6 +78,11 @@ export async function POST(req: NextRequest) {
           .where(eq(messages.conversationId, existing.id))
           .orderBy(asc(messages.createdAt));
 
+        const dbUsers = await db
+          .select({ id: users.id, name: users.name, chatName: users.chatName })
+          .from(users);
+        const agentMap = new Map(dbUsers.map((u) => [u.id, u.chatName || u.name]));
+
         return NextResponse.json(
           {
             conversationId: existing.id,
@@ -86,6 +91,10 @@ export async function POST(req: NextRequest) {
               .map((m) => ({
                 id: m.id,
                 senderType: m.senderType,
+                senderName:
+                  m.senderType === "agent" && m.senderId
+                    ? agentMap.get(m.senderId) ?? "Support"
+                    : null,
                 bodyText: m.bodyText,
                 createdAt: m.createdAt.toISOString(),
               })),

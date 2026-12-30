@@ -17,6 +17,7 @@ export async function GET() {
       .select({
         id: users.id,
         name: users.name,
+        chatName: users.chatName,
         email: users.email,
         role: users.role,
         status: users.status,
@@ -44,12 +45,14 @@ export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as {
       name?: string;
+      chatName?: string | null;
       email?: string;
       password?: string;
       role?: "admin" | "agent";
     };
 
     const name = body.name?.trim();
+    const chatName = body.chatName?.trim() || null;
     const email = body.email?.trim().toLowerCase();
     const password = body.password ?? "";
     const role = body.role === "admin" ? "admin" : "agent";
@@ -77,6 +80,7 @@ export async function POST(req: NextRequest) {
       .insert(users)
       .values({
         name,
+        chatName,
         email,
         passwordHash: hashPassword(password),
         role,
@@ -85,6 +89,7 @@ export async function POST(req: NextRequest) {
       .returning({
         id: users.id,
         name: users.name,
+        chatName: users.chatName,
         email: users.email,
         role: users.role,
         status: users.status,

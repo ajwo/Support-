@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db, conversations, messages } from "@support/db";
 import { asc, eq } from "drizzle-orm";
 import { realtimeHub } from "@/lib/realtime";
+import { getCurrentUser } from "@/lib/auth";
 
 export async function GET(
   _req: NextRequest,
@@ -27,6 +28,7 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const currentUser = await getCurrentUser();
     const { id } = await context.params;
     const body = (await req.json()) as {
       bodyText?: string;
@@ -38,12 +40,15 @@ export async function POST(
       return NextResponse.json({ error: "bodyText is required" }, { status: 400 });
     }
 
+    const senderId = currentUser?.id ?? body.senderId ?? null;
+    const senderName = currentUser ? currentUser.chatName || currentUser.name : "Agent";
+
     const [created] = await db
       .insert(messages)
       .values({
         conversationId: id,
         senderType: "agent",
-        senderId: body.senderId ?? null,
+        senderId,
         bodyText: body.bodyText.trim(),
         isInternalNote: Boolean(body.isInternalNote),
       })
@@ -64,6 +69,7 @@ export async function POST(
       message: {
         id: created.id,
         senderType: created.senderType,
+        senderName,
         bodyText: created.bodyText,
         isInternalNote: created.isInternalNote,
         createdAt: created.createdAt.toISOString(),
@@ -76,7 +82,7 @@ export async function POST(
       realtimeHub.broadcastToConversation(id, event);
     }
 
-    return NextResponse.json({ message: created }, { status: 201 });
+    return NextResponse.json({ message: { ...created, senderName } }, { status: 201 });
   } catch (error) {
     console.error("POST /api/conversations/[id]/messages error:", error);
     return NextResponse.json({ error: "Failed to send message" }, { status: 500 });

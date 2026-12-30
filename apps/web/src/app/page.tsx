@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { db, bootstrapDatabase, conversations, tags, websites } from "@support/db";
+import { db, bootstrapDatabase, conversations, tags, users, websites } from "@support/db";
 import { asc, desc } from "drizzle-orm";
 import { getCurrentUser } from "@/lib/auth";
 import {
@@ -120,6 +120,13 @@ export default async function HomePage() {
   let usingDemoData = true;
 
   try {
+    const dbUsers = await db
+      .select({ id: users.id, name: users.name, chatName: users.chatName })
+      .from(users);
+    const agentNameMap = new Map(
+      dbUsers.map((u) => [u.id, u.chatName || u.name])
+    );
+
     const dbTags = await db.select().from(tags).orderBy(asc(tags.name));
     if (dbTags.length > 0) {
       availableTags = dbTags.map((t) => ({ id: t.id, name: t.name, color: t.color }));
@@ -187,6 +194,10 @@ export default async function HomePage() {
           .map((m) => ({
             id: m.id,
             senderType: m.senderType,
+            senderName:
+              m.senderType === "agent" && m.senderId
+                ? agentNameMap.get(m.senderId) ?? "Agent"
+                : null,
             bodyText: m.bodyText,
             isInternalNote: m.isInternalNote,
             createdAt: m.createdAt.toISOString(),

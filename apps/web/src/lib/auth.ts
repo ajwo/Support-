@@ -10,6 +10,7 @@ export interface SessionUser {
   id: string;
   email: string;
   name: string;
+  chatName?: string | null;
   role: "admin" | "agent";
 }
 
@@ -95,6 +96,7 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
         id: users.id,
         email: users.email,
         name: users.name,
+        chatName: users.chatName,
         role: users.role,
       })
       .from(users)
