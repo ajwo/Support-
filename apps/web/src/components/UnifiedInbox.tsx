@@ -1868,11 +1868,8 @@ export function UnifiedInbox({
                 const lastPublicMsg = [...conv.messages]
                   .reverse()
                   .find((m) => !m.isInternalNote);
-                const slaInfo = getSlaWaitInfo(
-                  conv.lastMessageAt,
-                  lastPublicMsg?.senderType ?? "contact",
-                  conv.status
-                );
+                const normalizedStatus =
+                  conv.status === "resolved" ? "closed" : conv.status;
                 const rawPreviewText =
                   conv.channel === "web_chat"
                     ? latestCustomerMsg?.bodyText ??
@@ -2064,19 +2061,17 @@ export function UnifiedInbox({
                           )}
                           {conv.channel === "web_chat" ? "Chat" : "Email"}
                         </span>
-                        {slaInfo && (
-                          <span
-                            title="Waiting for agent reply"
-                            className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                              slaInfo.level === "rose"
-                                ? "bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300"
-                                : "bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300"
-                            }`}
-                          >
-                            <Clock className="h-2.5 w-2.5" />
-                            {slaInfo.label}
-                          </span>
-                        )}
+                        <span
+                          className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium capitalize ${
+                            normalizedStatus === "open"
+                              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                              : normalizedStatus === "pending"
+                              ? "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
+                              : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+                          }`}
+                        >
+                          {normalizedStatus}
+                        </span>
                         {conv.aiActive && (
                           <span className="inline-flex items-center gap-0.5 rounded bg-purple-50 px-1.5 py-0.5 text-[10px] font-medium text-purple-700 dark:bg-purple-950/60 dark:text-purple-300">
                             <Bot className="h-2.5 w-2.5" />
