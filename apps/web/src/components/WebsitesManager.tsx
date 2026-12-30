@@ -4,14 +4,12 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  ArrowLeft,
   Check,
   Code2,
   Copy,
   ExternalLink,
   GitMerge,
   Globe,
-  LogOut,
   Palette,
   Pencil,
   Plus,
@@ -21,7 +19,7 @@ import {
   Users,
   Zap,
 } from "lucide-react";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { AppPageHeader } from "@/components/AppPageHeader";
 
 export interface WidgetThemeConfig {
   primaryColor: string;
@@ -560,43 +558,13 @@ export function WebsitesManager({
   }
 
   return (
-    <div className="min-h-screen overflow-y-auto bg-slate-50 p-6 dark:bg-slate-950">
-      <div className="mx-auto max-w-4xl space-y-6">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Link
-              href="/"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Back to Inbox
-            </Link>
-            <div>
-              <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-                Settings
-              </h1>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Manage your websites, chat widgets, and customer tags.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            <button
-              type="button"
-              onClick={async () => {
-                await fetch("/api/auth/logout", { method: "POST" });
-                router.push("/login");
-                router.refresh();
-              }}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-            >
-              <LogOut className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
-              <span className="hidden sm:inline">Sign Out</span>
-            </button>
-          </div>
-        </div>
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+      <AppPageHeader
+        currentUser={currentUser}
+        activePage="settings"
+        subtitle="Settings & Configuration"
+      />
+      <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
 
         {/* Settings Navigation Tabs */}
         <div className="flex gap-2 border-b border-slate-200 dark:border-slate-800">

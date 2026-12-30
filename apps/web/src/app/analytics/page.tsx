@@ -1,10 +1,10 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, BarChart3, Clock, Mail, MessageSquare, Settings, Users } from "lucide-react";
+import { Clock, Mail, MessageSquare, Users } from "lucide-react";
 import { db, conversations, messages, users, websites } from "@support/db";
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, gte, lte } from "drizzle-orm";
 import { getCurrentUser } from "@/lib/auth";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { AppPageHeader } from "@/components/AppPageHeader";
+import { AnalyticsDateFilter } from "@/components/AnalyticsDateFilter";
 
 export const dynamic = "force-dynamic";
 
@@ -19,14 +19,181 @@ function formatDuration(ms: number | null): string {
   return `${days}d ${hrs % 24}h`;
 }
 
-export default async function AnalyticsPage() {
+function toIsoDate(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+function resolveDateRange(
+  rangeParam?: string,
+  fromParam?: string,
+  toParam?: string
+): {
+  range: string;
+  label: string;
+  start: Date | null;
+  end: Date | null;
+  fromStr: string;
+  toStr: string;
+  granularity: "hour" | "day" | "month";
+} {
+  const now = new Date();
+  const todayEnd = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 59, 999)
+  );
+  const todayStart = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0)
+  );
+
+  const range = rangeParam || "month";
+
+  if (range === "day") {
+    return {
+      range,
+      label: "Today",
+      start: todayStart,
+      end: todayEnd,
+      fromStr: toIsoDate(todayStart),
+      toStr: toIsoDate(todayEnd),
+      granularity: "hour",
+    };
+  }
+
+  if (range === "week") {
+    const dayOfWeek = (now.getUTCDay() + 6) % 7; // Monday = 0
+    const start = new Date(todayStart.getTime() - dayOfWeek * 86400000);
+    return {
+      range,
+      label: "This Week",
+      start,
+      end: todayEnd,
+      fromStr: toIsoDate(start),
+      toStr: toIsoDate(todayEnd),
+      granularity: "day",
+    };
+  }
+
+  if (range === "14d") {
+    const start = new Date(todayStart.getTime() - 13 * 86400000);
+    return {
+      range,
+      label: "Last 14 Days",
+      start,
+      end: todayEnd,
+      fromStr: toIsoDate(start),
+      toStr: toIsoDate(todayEnd),
+      granularity: "day",
+    };
+  }
+
+  if (range === "quarter") {
+    const qMonth = Math.floor(now.getUTCMonth() / 3) * 3;
+    const start = new Date(Date.UTC(now.getUTCFullYear(), qMonth, 1, 0, 0, 0, 0));
+    return {
+      range,
+      label: "This Quarter",
+      start,
+      end: todayEnd,
+      fromStr: toIsoDate(start),
+      toStr: toIsoDate(todayEnd),
+      granularity: "month",
+    };
+  }
+
+  if (range === "year") {
+    const start = new Date(Date.UTC(now.getUTCFullYear(), 0, 1, 0, 0, 0, 0));
+    return {
+      range,
+      label: "This Year",
+      start,
+      end: todayEnd,
+      fromStr: toIsoDate(start),
+      toStr: toIsoDate(todayEnd),
+      granularity: "month",
+    };
+  }
+
+  if (range === "all") {
+    return {
+      range,
+      label: "All Time",
+      start: null,
+      end: null,
+      fromStr: toIsoDate(new Date(todayStart.getTime() - 29 * 86400000)),
+      toStr: toIsoDate(todayEnd),
+      granularity: "month",
+    };
+  }
+
+  if (range === "custom" && fromParam && toParam) {
+    const parsedFrom = new Date(`${fromParam}T00:00:00.000Z`);
+    const parsedTo = new Date(`${toParam}T23:59:59.999Z`);
+    if (!Number.isNaN(parsedFrom.getTime()) && !Number.isNaN(parsedTo.getTime())) {
+      const start = parsedFrom <= parsedTo ? parsedFrom : parsedTo;
+      const end = parsedFrom <= parsedTo ? parsedTo : parsedFrom;
+      const diffDays = Math.ceil((end.getTime() - start.getTime()) / 86400000);
+      return {
+        range: "custom",
+        label: `${toIsoDate(start)} to ${toIsoDate(end)}`,
+        start,
+        end,
+        fromStr: toIsoDate(start),
+        toStr: toIsoDate(end),
+        granularity: diffDays <= 1 ? "hour" : diffDays <= 62 ? "day" : "month",
+      };
+    }
+  }
+
+  // Default: This Month
+  const monthStart = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0)
+  );
+  return {
+    range: "month",
+    label: "This Month",
+    start: monthStart,
+    end: todayEnd,
+    fromStr: toIsoDate(monthStart),
+    toStr: toIsoDate(todayEnd),
+    granularity: "day",
+  };
+}
+
+export default async function AnalyticsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ range?: string; from?: string; to?: string }>;
+}) {
   const currentUser = await getCurrentUser();
   if (!currentUser) {
     redirect("/login");
   }
 
+  const sp = await searchParams;
+  const resolved = resolveDateRange(sp.range, sp.from, sp.to);
+
+  const convWhere =
+    resolved.start && resolved.end
+      ? and(
+          gte(conversations.createdAt, resolved.start),
+          lte(conversations.createdAt, resolved.end)
+        )
+      : undefined;
+
+  const msgWhere =
+    resolved.start && resolved.end
+      ? and(
+          eq(messages.senderType, "agent"),
+          gte(messages.createdAt, resolved.start),
+          lte(messages.createdAt, resolved.end)
+        )
+      : eq(messages.senderType, "agent");
+
   const [allConvs, allSites, allUsers, agentMsgs] = await Promise.all([
-    db.select().from(conversations).orderBy(desc(conversations.createdAt)),
+    db
+      .select()
+      .from(conversations)
+      .where(convWhere)
+      .orderBy(desc(conversations.createdAt)),
     db.select().from(websites).orderBy(asc(websites.name)),
     db
       .select({ id: users.id, name: users.name, chatName: users.chatName })
@@ -34,7 +201,7 @@ export default async function AnalyticsPage() {
     db
       .select({ senderId: messages.senderId })
       .from(messages)
-      .where(eq(messages.senderType, "agent")),
+      .where(msgWhere),
   ]);
 
   const total = allConvs.length;
@@ -70,36 +237,90 @@ export default async function AnalyticsPage() {
     siteCounts.set(c.websiteId, (siteCounts.get(c.websiteId) ?? 0) + 1);
   }
 
-  // Last 14 days daily trend
-  const days: Array<{ key: string; label: string; email: number; chat: number }> = [];
-  const dayMap = new Map<string, { email: number; chat: number }>();
-  for (let i = 13; i >= 0; i--) {
-    const d = new Date(Date.now() - i * 86400000);
-    const key = d.toISOString().slice(0, 10);
-    const label = new Intl.DateTimeFormat("en-GB", {
-      day: "2-digit",
-      month: "short",
-    }).format(d);
-    const bucket = { email: 0, chat: 0 };
-    dayMap.set(key, bucket);
-    days.push({ key, label, email: 0, chat: 0 });
-  }
-  for (const c of allConvs) {
-    const key = c.createdAt.toISOString().slice(0, 10);
-    const b = dayMap.get(key);
-    if (b) {
-      if (c.channel === "email") b.email += 1;
-      else b.chat += 1;
+  // Dynamic Volume Chart buckets
+  const buckets: Array<{ key: string; label: string; email: number; chat: number }> = [];
+  const bucketMap = new Map<string, { email: number; chat: number }>();
+
+  if (resolved.granularity === "hour") {
+    for (let h = 0; h < 24; h++) {
+      const key = String(h).padStart(2, "0");
+      const entry = { email: 0, chat: 0 };
+      bucketMap.set(key, entry);
+      buckets.push({ key, label: key, email: 0, chat: 0 });
+    }
+    for (const c of allConvs) {
+      const key = String(c.createdAt.getUTCHours()).padStart(2, "0");
+      const b = bucketMap.get(key);
+      if (b) {
+        if (c.channel === "email") b.email += 1;
+        else b.chat += 1;
+      }
+    }
+  } else if (resolved.granularity === "month") {
+    const start =
+      resolved.start ??
+      (allConvs.length > 0
+        ? allConvs[allConvs.length - 1].createdAt
+        : new Date(Date.UTC(new Date().getUTCFullYear(), 0, 1)));
+    const end = resolved.end ?? new Date();
+    const cur = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1));
+    const endMonth = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 1));
+    while (cur <= endMonth && buckets.length < 36) {
+      const key = `${cur.getUTCFullYear()}-${String(cur.getUTCMonth() + 1).padStart(2, "0")}`;
+      const label = new Intl.DateTimeFormat("en-GB", {
+        month: "short",
+        timeZone: "UTC",
+      }).format(cur);
+      const entry = { email: 0, chat: 0 };
+      bucketMap.set(key, entry);
+      buckets.push({ key, label, email: 0, chat: 0 });
+      cur.setUTCMonth(cur.getUTCMonth() + 1);
+    }
+    for (const c of allConvs) {
+      const key = `${c.createdAt.getUTCFullYear()}-${String(
+        c.createdAt.getUTCMonth() + 1
+      ).padStart(2, "0")}`;
+      const b = bucketMap.get(key);
+      if (b) {
+        if (c.channel === "email") b.email += 1;
+        else b.chat += 1;
+      }
+    }
+  } else {
+    const start = resolved.start!;
+    const end = resolved.end!;
+    const cur = new Date(
+      Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate())
+    );
+    const endDay = new Date(
+      Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate())
+    );
+    while (cur <= endDay && buckets.length < 64) {
+      const key = toIsoDate(cur);
+      const label = String(cur.getUTCDate());
+      const entry = { email: 0, chat: 0 };
+      bucketMap.set(key, entry);
+      buckets.push({ key, label, email: 0, chat: 0 });
+      cur.setUTCDate(cur.getUTCDate() + 1);
+    }
+    for (const c of allConvs) {
+      const key = toIsoDate(c.createdAt);
+      const b = bucketMap.get(key);
+      if (b) {
+        if (c.channel === "email") b.email += 1;
+        else b.chat += 1;
+      }
     }
   }
-  for (const d of days) {
-    const b = dayMap.get(d.key);
-    if (b) {
-      d.email = b.email;
-      d.chat = b.chat;
+
+  for (const b of buckets) {
+    const counts = bucketMap.get(b.key);
+    if (counts) {
+      b.email = counts.email;
+      b.chat = counts.chat;
     }
   }
-  const maxDaily = Math.max(1, ...days.map((d) => d.email + d.chat));
+  const maxBucket = Math.max(1, ...buckets.map((d) => d.email + d.chat));
 
   // Agent stats
   const replyCountByAgent = new Map<string, number>();
@@ -120,36 +341,19 @@ export default async function AnalyticsPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
-          <div className="flex items-center gap-3">
-            <Link
-              href="/"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Inbox
-            </Link>
-            <div className="flex items-center gap-2">
-              <BarChart3 className="h-4 w-4 text-blue-600" />
-              <h1 className="text-sm font-semibold">Support Analytics &amp; Reporting</h1>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Link
-              href="/websites"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-            >
-              <Settings className="h-3.5 w-3.5" />
-              Settings
-            </Link>
-            <ThemeToggle />
-          </div>
-        </div>
-      </header>
+      <AppPageHeader
+        currentUser={currentUser}
+        activePage="analytics"
+        subtitle="Analytics & Reporting"
+      />
 
       <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
+        <AnalyticsDateFilter
+          range={resolved.range}
+          from={resolved.fromStr}
+          to={resolved.toStr}
+        />
+
         {/* Top KPI Cards */}
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -211,10 +415,12 @@ export default async function AnalyticsPage() {
           </div>
         </div>
 
-        {/* 14-Day Volume Chart */}
+        {/* Ticket Volume Chart */}
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-sm font-semibold">14-Day Ticket Volume</h2>
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold">
+              Ticket Volume &middot; {resolved.label}
+            </h2>
             <div className="flex items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
               <span className="inline-flex items-center gap-1">
                 <span className="h-2.5 w-2.5 rounded-sm bg-sky-500" />
@@ -227,30 +433,33 @@ export default async function AnalyticsPage() {
             </div>
           </div>
 
-          <div className="grid h-44 grid-cols-14 items-end gap-1.5 sm:gap-2">
-            {days.map((d) => {
-              const totalDay = d.email + d.chat;
-              const emailPct = (d.email / maxDaily) * 100;
-              const chatPct = (d.chat / maxDaily) * 100;
+          <div className="flex h-48 items-end gap-1 sm:gap-1.5">
+            {buckets.map((d) => {
+              const totalBucket = d.email + d.chat;
+              const emailPct = (d.email / maxBucket) * 100;
+              const chatPct = (d.chat / maxBucket) * 100;
               return (
-                <div key={d.key} className="flex h-full flex-col items-center justify-end gap-1">
-                  <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
-                    {totalDay > 0 ? totalDay : ""}
+                <div
+                  key={d.key}
+                  className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1"
+                >
+                  <span className="h-4 text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                    {totalBucket > 0 ? totalBucket : ""}
                   </span>
                   <div className="flex w-full max-w-[28px] flex-1 flex-col justify-end overflow-hidden rounded-t bg-slate-100 dark:bg-slate-800">
                     <div
-                      className="w-full bg-indigo-500"
+                      className="w-full bg-indigo-500 transition-all"
                       style={{ height: `${chatPct}%` }}
-                      title={`${d.label}: ${d.chat} chats`}
+                      title={`${d.key}: ${d.chat} chats`}
                     />
                     <div
-                      className="w-full bg-sky-500"
+                      className="w-full bg-sky-500 transition-all"
                       style={{ height: `${emailPct}%` }}
-                      title={`${d.label}: ${d.email} emails`}
+                      title={`${d.key}: ${d.email} emails`}
                     />
                   </div>
-                  <span className="text-[9px] text-slate-400 dark:text-slate-500">
-                    {d.label.split(" ")[0]}
+                  <span className="truncate text-[9px] text-slate-400 dark:text-slate-500">
+                    {d.label}
                   </span>
                 </div>
               );
