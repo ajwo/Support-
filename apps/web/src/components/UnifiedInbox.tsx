@@ -18,7 +18,9 @@ import {
   ListOrdered,
   LogOut,
   Mail,
+  Maximize2,
   MessageSquare,
+  Minimize2,
   Plus,
   Search,
   Send,
@@ -143,6 +145,7 @@ export function UnifiedInbox({
   const [replyText, setReplyText] = useState("");
   const [replyHtml, setReplyHtml] = useState("");
   const replyEditorRef = useRef<HTMLDivElement | null>(null);
+  const [composerExpanded, setComposerExpanded] = useState(false);
   const [tagInput, setTagInput] = useState("");
   const [tagDropdownOpen, setTagDropdownOpen] = useState(false);
   const [notesDraft, setNotesDraft] = useState("");
@@ -1279,132 +1282,160 @@ export function UnifiedInbox({
                 onSubmit={handleSend}
                 className="border-t border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
               >
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setIsInternalNote(false)}
-                      className={`rounded-md px-2.5 py-1 text-xs font-medium ${
-                        !isInternalNote
-                          ? "bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300"
-                          : "text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
-                      }`}
-                    >
-                      Reply ({active.channel === "web_chat" ? "Live Chat" : "Email"})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsInternalNote(true)}
-                      className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium ${
-                        isInternalNote
-                          ? "bg-amber-100 text-amber-900 dark:bg-amber-950/70 dark:text-amber-200"
-                          : "text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
-                      }`}
-                    >
-                      <StickyNote className="h-3 w-3" />
-                      Internal Note
-                    </button>
-                  </div>
-
-                  {/* Formatting Toolbar */}
-                  <div className="flex items-center gap-0.5 rounded-md border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800">
-                    <button
-                      type="button"
-                      title="Bold (Ctrl+B)"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        applyFormat("bold");
-                      }}
-                      className="rounded p-1.5 text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
-                    >
-                      <Bold className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      title="Italic (Ctrl+I)"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        applyFormat("italic");
-                      }}
-                      className="rounded p-1.5 text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
-                    >
-                      <Italic className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      title="Underline (Ctrl+U)"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        applyFormat("underline");
-                      }}
-                      className="rounded p-1.5 text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
-                    >
-                      <Underline className="h-3.5 w-3.5" />
-                    </button>
-                    <span className="mx-0.5 h-3.5 w-px bg-slate-200 dark:bg-slate-700" />
-                    <button
-                      type="button"
-                      title="Bulleted list"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        applyFormat("insertUnorderedList");
-                      }}
-                      className="rounded p-1.5 text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
-                    >
-                      <List className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      title="Numbered list"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        applyFormat("insertOrderedList");
-                      }}
-                      className="rounded p-1.5 text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
-                    >
-                      <ListOrdered className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      title="Insert link"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        applyFormat("createLink");
-                      }}
-                      className="rounded p-1.5 text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
-                    >
-                      <Link2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+                <div className="mb-2 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsInternalNote(false)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                      !isInternalNote
+                        ? "bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300"
+                        : "text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                    }`}
+                  >
+                    Reply ({active.channel === "web_chat" ? "Live Chat" : "Email"})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsInternalNote(true)}
+                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium ${
+                      isInternalNote
+                        ? "bg-amber-100 text-amber-900 dark:bg-amber-950/70 dark:text-amber-200"
+                        : "text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                    }`}
+                  >
+                    <StickyNote className="h-3 w-3" />
+                    Internal Note
+                  </button>
                 </div>
 
                 <div className="flex gap-2">
-                  <div className="relative flex-1">
-                    {!replyText.trim() && (
-                      <span className="pointer-events-none absolute left-2.5 top-2.5 text-sm text-slate-400 dark:text-slate-500">
-                        {isInternalNote
-                          ? "Add a private note for your team..."
-                          : `Reply to ${active.contact.name || "customer"}...`}
-                      </span>
-                    )}
+                  <div
+                    className={`flex flex-1 flex-col overflow-hidden rounded-lg border transition-colors ${
+                      isInternalNote
+                        ? "border-amber-300 bg-amber-50/50 focus-within:border-amber-400 dark:border-amber-800 dark:bg-amber-950/30"
+                        : "border-slate-200 bg-white focus-within:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
+                    }`}
+                  >
+                    {/* Joined Formatting & Expand Toolbar */}
                     <div
-                      ref={replyEditorRef}
-                      contentEditable
-                      role="textbox"
-                      aria-multiline="true"
-                      onInput={syncEditorState}
-                      onKeyDown={(e) => {
-                        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-                          e.preventDefault();
-                          e.currentTarget.closest("form")?.requestSubmit();
-                        }
-                      }}
-                      className={`min-h-[64px] max-h-48 w-full overflow-y-auto rounded-lg border p-2.5 text-sm outline-none dark:text-slate-100 [&_*]:!bg-transparent [&_*]:!text-inherit [&_a]:!text-blue-600 [&_a]:underline dark:[&_a]:!text-blue-400 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5 ${
+                      className={`flex items-center justify-between gap-1 border-b px-2 py-1 ${
                         isInternalNote
-                          ? "border-amber-300 bg-amber-50/50 focus:border-amber-400 dark:border-amber-800 dark:bg-amber-950/30"
-                          : "border-slate-200 bg-white focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
+                          ? "border-amber-200/80 bg-amber-100/40 dark:border-amber-800/60 dark:bg-amber-950/40"
+                          : "border-slate-200 bg-slate-50/80 dark:border-slate-700 dark:bg-slate-800/80"
                       }`}
-                    />
+                    >
+                      <div className="flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          title="Bold (Ctrl+B)"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            applyFormat("bold");
+                          }}
+                          className="rounded p-1 text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
+                        >
+                          <Bold className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Italic (Ctrl+I)"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            applyFormat("italic");
+                          }}
+                          className="rounded p-1 text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
+                        >
+                          <Italic className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Underline (Ctrl+U)"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            applyFormat("underline");
+                          }}
+                          className="rounded p-1 text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
+                        >
+                          <Underline className="h-3.5 w-3.5" />
+                        </button>
+                        <span className="mx-1 h-3.5 w-px bg-slate-200 dark:bg-slate-700" />
+                        <button
+                          type="button"
+                          title="Bulleted list"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            applyFormat("insertUnorderedList");
+                          }}
+                          className="rounded p-1 text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
+                        >
+                          <List className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Numbered list"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            applyFormat("insertOrderedList");
+                          }}
+                          className="rounded p-1 text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
+                        >
+                          <ListOrdered className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Insert link"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            applyFormat("createLink");
+                          }}
+                          className="rounded p-1 text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
+                        >
+                          <Link2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setComposerExpanded((prev) => !prev)}
+                        title={composerExpanded ? "Contract message box" : "Expand message box"}
+                        aria-label={composerExpanded ? "Contract message box" : "Expand message box"}
+                        className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-medium text-slate-500 hover:bg-white hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white"
+                      >
+                        {composerExpanded ? (
+                          <Minimize2 className="h-3.5 w-3.5" />
+                        ) : (
+                          <Maximize2 className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    </div>
+
+                    <div className="relative flex-1">
+                      {!replyText.trim() && (
+                        <span className="pointer-events-none absolute left-2.5 top-2.5 text-sm text-slate-400 dark:text-slate-500">
+                          {isInternalNote
+                            ? "Add a private note for your team..."
+                            : `Reply to ${active.contact.name || active.contact.email || "customer"}...`}
+                        </span>
+                      )}
+                      <div
+                        ref={replyEditorRef}
+                        contentEditable
+                        role="textbox"
+                        aria-multiline="true"
+                        onInput={syncEditorState}
+                        onKeyDown={(e) => {
+                          if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                            e.preventDefault();
+                            e.currentTarget.closest("form")?.requestSubmit();
+                          }
+                        }}
+                        className={`w-full overflow-y-auto p-2.5 text-sm outline-none transition-[min-height] duration-150 dark:text-slate-100 [&_*]:!bg-transparent [&_*]:!text-inherit [&_a]:!text-blue-600 [&_a]:underline dark:[&_a]:!text-blue-400 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5 ${
+                          composerExpanded
+                            ? "min-h-[260px] max-h-[55vh]"
+                            : "min-h-[72px] max-h-48"
+                        }`}
+                      />
+                    </div>
                   </div>
                   <button
                     type="submit"
