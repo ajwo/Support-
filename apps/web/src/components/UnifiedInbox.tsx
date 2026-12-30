@@ -1181,8 +1181,7 @@ export function UnifiedInbox({
                   {selectedWebsiteIds.length === 0
                     ? "All Websites"
                     : selectedWebsiteIds.length === 1
-                    ? websites.find((w) => w.id === selectedWebsiteIds[0])?.labelName ||
-                      websites.find((w) => w.id === selectedWebsiteIds[0])?.name ||
+                    ? websites.find((w) => w.id === selectedWebsiteIds[0])?.name ||
                       "1 Site"
                     : `${selectedWebsiteIds.length} Sites`}
                 </span>
@@ -1231,7 +1230,7 @@ export function UnifiedInbox({
                               className="h-2.5 w-2.5 shrink-0 rounded-full"
                               style={{ backgroundColor: w.labelColor || "#475569" }}
                             />
-                            <span className="truncate">{w.labelName || w.name}</span>
+                            <span className="truncate">{w.name}</span>
                           </span>
                           <span className="shrink-0 text-[10px] text-slate-400">
                             {websiteCounts[w.id] ?? 0}
