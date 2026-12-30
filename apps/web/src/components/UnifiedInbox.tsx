@@ -2106,7 +2106,7 @@ export function UnifiedInbox({
                           <CheckCircle2 className="h-3.5 w-3.5" />
                         </button>
                       )}
-                      {!conv.contact.isBlocked && (
+                      {!conv.contact.isBlocked ? (
                         <button
                           type="button"
                           title="Mark as spam"
@@ -2121,6 +2121,22 @@ export function UnifiedInbox({
                           className="rounded p-1 text-slate-500 hover:bg-amber-50 hover:text-amber-600 dark:text-slate-400 dark:hover:bg-amber-950/50 dark:hover:text-amber-400"
                         >
                           <Ban className="h-3.5 w-3.5" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          title="Delete conversation"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setBulkConfirmModal({
+                              action: "delete",
+                              count: 1,
+                              ids: [conv.id],
+                            });
+                          }}
+                          className="rounded p-1 text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       )}
                     </div>
