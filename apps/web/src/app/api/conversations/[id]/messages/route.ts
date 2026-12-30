@@ -86,6 +86,7 @@ export async function POST(
       .set({
         lastMessageAt: now,
         updatedAt: now,
+        ...(body.isInternalNote ? {} : { aiActive: false }),
       })
       .where(eq(conversations.id, id));
 

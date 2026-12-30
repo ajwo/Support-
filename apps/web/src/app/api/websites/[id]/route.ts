@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db, websites, type WidgetTheme } from "@support/db";
+import { db, websites, type AiWebsiteConfig, type WidgetTheme } from "@support/db";
 import { eq } from "drizzle-orm";
 
 export async function PATCH(
@@ -16,6 +16,7 @@ export async function PATCH(
       labelName?: string | null;
       labelColor?: string;
       widgetTheme?: Partial<WidgetTheme>;
+      aiConfig?: Partial<AiWebsiteConfig>;
     };
 
     const [existing] = await db
@@ -30,6 +31,11 @@ export async function PATCH(
     const mergedTheme: WidgetTheme = {
       ...existing.widgetTheme,
       ...(body.widgetTheme ?? {}),
+    };
+
+    const mergedAiConfig: AiWebsiteConfig = {
+      ...existing.aiConfig,
+      ...(body.aiConfig ?? {}),
     };
 
     const nextLabelName =
@@ -52,6 +58,7 @@ export async function PATCH(
         labelName: nextLabelName,
         labelColor: body.labelColor?.trim() || existing.labelColor,
         widgetTheme: mergedTheme,
+        aiConfig: mergedAiConfig,
         updatedAt: new Date(),
       })
       .where(eq(websites.id, id))

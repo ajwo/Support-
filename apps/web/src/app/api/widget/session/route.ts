@@ -151,6 +151,7 @@ export async function POST(req: NextRequest) {
       contactId = createdContact.id;
     }
 
+    const { isGeminiConfigured } = await import("@/lib/ai");
     const [createdConv] = await db
       .insert(conversations)
       .values({
@@ -159,7 +160,7 @@ export async function POST(req: NextRequest) {
         channel: "web_chat",
         status: "open",
         priority: "normal",
-        aiActive: false,
+        aiActive: Boolean(site.aiConfig?.enabled && isGeminiConfigured()),
         subject: body.pageUrl ? `Chat from ${body.pageUrl}` : `Live Chat on ${site.name}`,
       })
       .returning();

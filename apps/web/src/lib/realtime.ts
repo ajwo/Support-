@@ -38,6 +38,7 @@ export type RealtimeEvent =
       conversationId: string;
       status?: string;
       assignedAgent?: { id: string; name: string } | null;
+      aiActive?: boolean;
     }
   | {
       type: "conversation:viewing";

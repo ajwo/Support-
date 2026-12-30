@@ -1,0 +1,321 @@
+import { asc, eq, isNull, or } from "drizzle-orm";
+import { db, cannedResponses, knowledgeArticles, type AiWebsiteConfig } from "@support/db";
+
+const DEFAULT_GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+
+export function isGeminiConfigured(): boolean {
+  return Boolean(process.env.GEMINI_API_KEY?.trim());
+}
+
+interface GeminiResponse {
+  candidates?: Array<{
+    content?: {
+      parts?: Array<{ text?: string }>;
+    };
+  }>;
+  error?: { message?: string; status?: string };
+}
+
+export async function callGemini({
+  systemPrompt,
+  userPrompt,
+  temperature = 0.35,
+  jsonMode = false,
+}: {
+  systemPrompt: string;
+  userPrompt: string;
+  temperature?: number;
+  jsonMode?: boolean;
+}): Promise<string> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    throw new Error("GEMINI_API_KEY is not configured.");
+  }
+
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    DEFAULT_GEMINI_MODEL
+  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: {
+        parts: [{ text: systemPrompt }],
+      },
+      contents: [
+        {
+          role: "user",
+          parts: [{ text: userPrompt }],
+        },
+      ],
+      generationConfig: {
+        temperature,
+        maxOutputTokens: 1024,
+        ...(jsonMode ? { responseMimeType: "application/json" } : {}),
+      },
+    }),
+    signal: AbortSignal.timeout(20000),
+  });
+
+  const data = (await res.json()) as GeminiResponse;
+  if (!res.ok) {
+    throw new Error(data.error?.message || `Gemini API error (${res.status})`);
+  }
+
+  const text =
+    data.candidates?.[0]?.content?.parts
+      ?.map((p) => p.text ?? "")
+      .join("")
+      .trim() ?? "";
+
+  if (!text) {
+    throw new Error("Gemini returned an empty response.");
+  }
+
+  return text;
+}
+
+export async function buildKnowledgeContext(websiteId: string): Promise<string> {
+  const [articles, macros] = await Promise.all([
+    db
+      .select({
+        title: knowledgeArticles.title,
+        content: knowledgeArticles.content,
+        isActive: knowledgeArticles.isActive,
+      })
+      .from(knowledgeArticles)
+      .where(
+        or(
+          eq(knowledgeArticles.websiteId, websiteId),
+          isNull(knowledgeArticles.websiteId)
+        )
+      )
+      .orderBy(asc(knowledgeArticles.title)),
+    db
+      .select({
+        title: cannedResponses.title,
+        content: cannedResponses.content,
+      })
+      .from(cannedResponses)
+      .where(
+        or(
+          eq(cannedResponses.websiteId, websiteId),
+          isNull(cannedResponses.websiteId)
+        )
+      )
+      .orderBy(asc(cannedResponses.title)),
+  ]);
+
+  const activeArticles = articles.filter((a) => a.isActive);
+  const sections: string[] = [];
+
+  if (activeArticles.length > 0) {
+    sections.push(
+      "### Company Knowledge Base\n" +
+        activeArticles.map((a) => `- **${a.title}**:\n${a.content}`).join("\n\n")
+    );
+  }
+
+  if (macros.length > 0) {
+    sections.push(
+      "### Standard Support Macros\n" +
+        macros.map((m) => `- **${m.title}**: ${m.content}`).join("\n")
+    );
+  }
+
+  return sections.join("\n\n");
+}
+
+export interface AiChatResult {
+  reply: string;
+  shouldHandoff: boolean;
+  handoffReason?:
+    | "explicit_request"
+    | "low_confidence"
+    | "negative_sentiment"
+    | "max_turns";
+  handoffSummary?: string;
+}
+
+export async function generateChatAiResponse({
+  websiteName,
+  websiteDomain,
+  supportEmail,
+  aiConfig,
+  websiteId,
+  contactName,
+  contactEmail,
+  history,
+  aiTurnsSoFar,
+}: {
+  websiteName: string;
+  websiteDomain: string;
+  supportEmail: string;
+  aiConfig: AiWebsiteConfig;
+  websiteId: string;
+  contactName: string | null;
+  contactEmail: string | null;
+  history: Array<{ senderType: string; bodyText: string }>;
+  aiTurnsSoFar: number;
+}): Promise<AiChatResult> {
+  const maxTurns = aiConfig.maxTurnsBeforeHandoff || 5;
+  if (aiTurnsSoFar >= maxTurns) {
+    return {
+      reply:
+        "I'm going to pass you over to a member of our support team now so they can help you directly.",
+      shouldHandoff: true,
+      handoffReason: "max_turns",
+      handoffSummary: `Reached max AI turns (${maxTurns}).`,
+    };
+  }
+
+  const kb = await buildKnowledgeContext(websiteId);
+
+  const systemPrompt = [
+    `You are "${aiConfig.personaName || "Support Assistant"}", the live chat AI assistant for ${websiteName} (${websiteDomain}, support email: ${supportEmail}).`,
+    aiConfig.systemInstructions
+      ? `Brand & Support Instructions:\n${aiConfig.systemInstructions}`
+      : "",
+    kb || "No additional knowledge base articles have been configured yet.",
+    `Rules:
+1. Only answer using the brand instructions, knowledge base, and conversation context. Never invent order numbers, prices, delivery dates, or policies you don't know.
+2. Keep live chat replies warm, clear, and concise (1-3 short paragraphs).
+3. If the customer explicitly asks to speak to a human/agent, is upset/angry, or asks a question you cannot confidently answer from the knowledge base (e.g. account-specific order lookup, bespoke refund, technical issue), set "shouldHandoff": true, write a polite brief handoff message letting them know a team member will review and reply shortly, and provide a short "handoffSummary".
+4. Always respond in valid JSON matching:
+{
+  "reply": "string",
+  "shouldHandoff": boolean,
+  "handoffReason": "explicit_request" | "low_confidence" | "negative_sentiment" | null,
+  "handoffSummary": "string or null"
+}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  const transcript = history
+    .slice(-14)
+    .map((m) => {
+      const who =
+        m.senderType === "contact"
+          ? contactName || contactEmail || "Customer"
+          : m.senderType === "ai"
+          ? aiConfig.personaName || "AI"
+          : "Agent";
+      return `${who}: ${m.bodyText}`;
+    })
+    .join("\n");
+
+  const userPrompt = `Customer: ${contactName || "Visitor"}${
+    contactEmail ? ` (${contactEmail})` : ""
+  }\n\nConversation:\n${transcript}\n\nRespond to the latest customer message in JSON.`;
+
+  const raw = await callGemini({
+    systemPrompt,
+    userPrompt,
+    temperature: 0.3,
+    jsonMode: true,
+  });
+
+  const parsed = JSON.parse(raw) as {
+    reply?: string;
+    shouldHandoff?: boolean;
+    handoffReason?: "explicit_request" | "low_confidence" | "negative_sentiment" | null;
+    handoffSummary?: string | null;
+  };
+
+  return {
+    reply:
+      parsed.reply?.trim() ||
+      "Thanks for reaching out! Let me connect you with one of our team members.",
+    shouldHandoff: Boolean(parsed.shouldHandoff),
+    handoffReason: parsed.handoffReason ?? undefined,
+    handoffSummary: parsed.handoffSummary ?? undefined,
+  };
+}
+
+export async function generateEmailDraft({
+  websiteName,
+  websiteDomain,
+  supportEmail,
+  aiConfig,
+  websiteId,
+  contactName,
+  contactEmail,
+  contactNotes,
+  subject,
+  history,
+  instruction,
+  agentName,
+}: {
+  websiteName: string;
+  websiteDomain: string;
+  supportEmail: string;
+  aiConfig: AiWebsiteConfig;
+  websiteId: string;
+  contactName: string | null;
+  contactEmail: string | null;
+  contactNotes: string | null;
+  subject: string | null;
+  history: Array<{ senderType: string; bodyText: string; isInternalNote?: boolean }>;
+  instruction?: string;
+  agentName?: string;
+}): Promise<{ draftText: string; draftHtml: string }> {
+  const kb = await buildKnowledgeContext(websiteId);
+
+  const systemPrompt = [
+    `You are an expert customer support email drafting assistant for ${websiteName} (${websiteDomain}, support email: ${supportEmail}).`,
+    aiConfig.systemInstructions
+      ? `Brand & Support Instructions:\n${aiConfig.systemInstructions}`
+      : "",
+    kb || "",
+    `Rules:
+1. Draft a clear, polite, helpful email reply on behalf of ${agentName || "the support team"}.
+2. Use the Knowledge Base and conversation history. Never invent facts, tracking numbers, or policies you don't know; if something needs checking, use a clear placeholder like [insert order status].
+3. Do NOT include a Subject line and do NOT include an email signature block at the end (the agent's signature is appended automatically).
+4. Return plain email body text with clean paragraphs.`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  const transcript = history
+    .filter((m) => !m.isInternalNote)
+    .slice(-10)
+    .map((m) => {
+      const who = m.senderType === "contact" ? contactName || contactEmail || "Customer" : "Support";
+      return `--- ${who} ---\n${m.bodyText.slice(0, 1500)}`;
+    })
+    .join("\n\n");
+
+  const userPrompt = [
+    `Customer: ${contactName || "Customer"}${contactEmail ? ` <${contactEmail}>` : ""}`,
+    contactNotes ? `Internal Customer Notes: ${contactNotes}` : "",
+    subject ? `Email Subject: ${subject}` : "",
+    instruction?.trim() ? `Agent's Guidance for this Draft: ${instruction.trim()}` : "",
+    `Thread:\n${transcript}`,
+    `Write the email reply body now:`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  const draftText = await callGemini({
+    systemPrompt,
+    userPrompt,
+    temperature: 0.4,
+    jsonMode: false,
+  });
+
+  const escapeHtml = (s: string) =>
+    s
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+
+  const draftHtml = draftText
+    .split(/\n{2,}/)
+    .map((para) => `<p>${escapeHtml(para).replace(/\n/g, "<br>")}</p>`)
+    .join("");
+
+  return { draftText, draftHtml };
+}

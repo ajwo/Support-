@@ -39,6 +39,7 @@ import {
   Send,
   Settings,
   Slash,
+  Sparkles,
   Star,
   StickyNote,
   Sun,
@@ -256,6 +257,42 @@ export function UnifiedInbox({
   const [savingContactName, setSavingContactName] = useState(false);
   const [isInternalNote, setIsInternalNote] = useState(false);
   const [sending, setSending] = useState(false);
+  const [aiDrafting, setAiDrafting] = useState(false);
+
+  async function handleAiDraft() {
+    if (!active || aiDrafting) return;
+    if (usingDemoData) {
+      addToast("Connect Postgres & set GEMINI_API_KEY to use AI Drafts.", "info");
+      return;
+    }
+    setAiDrafting(true);
+    try {
+      const instruction = replyText.trim() || undefined;
+      const res = await fetch(`/api/conversations/${active.id}/ai-draft`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ instruction }),
+      });
+      const data = (await res.json()) as {
+        draftText?: string;
+        draftHtml?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        addToast(data.error || "Failed to generate AI draft.", "error");
+        return;
+      }
+      if (replyEditorRef.current && data.draftHtml) {
+        replyEditorRef.current.innerHTML = data.draftHtml;
+        syncEditorState();
+        replyEditorRef.current.focus();
+      }
+    } catch {
+      addToast("Failed to contact AI drafting service.", "error");
+    } finally {
+      setAiDrafting(false);
+    }
+  }
   const [wsConnected, setWsConnected] = useState(false);
   const [typingByConv, setTypingByConv] = useState<Record<string, boolean>>({});
   const [agentTypingByConv, setAgentTypingByConv] = useState<
@@ -2608,6 +2645,20 @@ export function UnifiedInbox({
                           <Zap className="h-3 w-3" />
                           <span className="hidden sm:inline">Macros</span>
                         </button>
+                        {!isInternalNote && (
+                          <button
+                            type="button"
+                            disabled={aiDrafting}
+                            title="Draft reply with Gemini AI (tip: type brief instructions first to guide the draft)"
+                            onClick={handleAiDraft}
+                            className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-medium text-purple-600 transition hover:bg-purple-50 hover:text-purple-700 disabled:opacity-50 dark:text-purple-400 dark:hover:bg-purple-950/50 dark:hover:text-purple-300"
+                          >
+                            <Sparkles className="h-3 w-3" />
+                            <span className="hidden sm:inline">
+                              {aiDrafting ? "Drafting..." : "AI Draft"}
+                            </span>
+                          </button>
+                        )}
                       </div>
 
                       <button

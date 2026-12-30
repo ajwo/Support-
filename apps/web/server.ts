@@ -1,9 +1,18 @@
 import http from "node:http";
 import next from "next";
 import { WebSocketServer, type WebSocket } from "ws";
-import { eq } from "drizzle-orm";
-import { db, bootstrapDatabase, conversations, messages } from "@support/db";
+import { asc, eq } from "drizzle-orm";
+import {
+  db,
+  bootstrapDatabase,
+  aiHandoffEvents,
+  contacts,
+  conversations,
+  messages,
+  websites,
+} from "@support/db";
 import { realtimeHub } from "./src/lib/realtime";
+import { generateChatAiResponse, isGeminiConfigured } from "./src/lib/ai";
 
 const dev = process.env.NODE_ENV !== "production";
 const hostname = "0.0.0.0";
@@ -167,6 +176,103 @@ async function main() {
               createdAt: created.createdAt.toISOString(),
             },
           });
+
+          if (conv.aiActive && isGeminiConfigured()) {
+            void (async () => {
+              try {
+                const [[site], [contact], history] = await Promise.all([
+                  db
+                    .select()
+                    .from(websites)
+                    .where(eq(websites.id, conv.websiteId))
+                    .limit(1),
+                  db
+                    .select()
+                    .from(contacts)
+                    .where(eq(contacts.id, conv.contactId))
+                    .limit(1),
+                  db
+                    .select({
+                      senderType: messages.senderType,
+                      bodyText: messages.bodyText,
+                    })
+                    .from(messages)
+                    .where(eq(messages.conversationId, conv.id))
+                    .orderBy(asc(messages.createdAt)),
+                ]);
+
+                if (!site || !contact || !site.aiConfig?.enabled) return;
+                if (history.some((m) => m.senderType === "agent")) return;
+
+                const aiTurnsSoFar = history.filter((m) => m.senderType === "ai").length;
+                const aiResult = await generateChatAiResponse({
+                  websiteName: site.name,
+                  websiteDomain: site.domain,
+                  supportEmail: site.supportEmail,
+                  aiConfig: site.aiConfig,
+                  websiteId: site.id,
+                  contactName: contact.name,
+                  contactEmail: contact.email,
+                  history,
+                  aiTurnsSoFar,
+                });
+
+                const [aiMsg] = await db
+                  .insert(messages)
+                  .values({
+                    conversationId: conv.id,
+                    senderType: "ai",
+                    bodyText: aiResult.reply,
+                    isInternalNote: false,
+                  })
+                  .returning();
+
+                const aiNow = new Date();
+                await db
+                  .update(conversations)
+                  .set({
+                    lastMessageAt: aiNow,
+                    updatedAt: aiNow,
+                    aiActive: !aiResult.shouldHandoff,
+                  })
+                  .where(eq(conversations.id, conv.id));
+
+                if (aiResult.shouldHandoff) {
+                  await db.insert(aiHandoffEvents).values({
+                    conversationId: conv.id,
+                    reason: aiResult.handoffReason ?? "low_confidence",
+                    summary:
+                      aiResult.handoffSummary || "AI handed off to human support.",
+                    aiTurnsCount: aiTurnsSoFar + 1,
+                  });
+                }
+
+                realtimeHub.broadcastToConversation(conv.id, {
+                  type: "message:new",
+                  conversationId: conv.id,
+                  message: {
+                    id: aiMsg.id,
+                    senderType: aiMsg.senderType,
+                    senderName: site.aiConfig.personaName || "Support Assistant",
+                    bodyText: aiMsg.bodyText,
+                    attachments: aiMsg.attachments,
+                    isInternalNote: false,
+                    createdAt: aiMsg.createdAt.toISOString(),
+                  },
+                });
+
+                if (aiResult.shouldHandoff) {
+                  realtimeHub.broadcastToAgents({
+                    type: "conversation:updated",
+                    conversationId: conv.id,
+                    aiActive: false,
+                  });
+                }
+              } catch (aiErr) {
+                console.error("[ai] Live chat auto-reply failed:", aiErr);
+              }
+            })();
+          }
         }
       } catch (err) {
         console.error("[ws] Message handling error:", err);

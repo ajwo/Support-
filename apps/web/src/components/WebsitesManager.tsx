@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Bot,
   Check,
   Code2,
   Copy,
@@ -14,6 +15,7 @@ import {
   Pencil,
   Plus,
   Shield,
+  Sparkles,
   Tag,
   Trash2,
   Users,
@@ -29,6 +31,14 @@ export interface WidgetThemeConfig {
   offlineMessage: string;
 }
 
+export interface AiConfig {
+  enabled: boolean;
+  personaName: string;
+  systemInstructions: string;
+  maxTurnsBeforeHandoff: number;
+  autoReplyEmail: boolean;
+}
+
 export interface WebsiteRow {
   id: string;
   name: string;
@@ -39,6 +49,7 @@ export interface WebsiteRow {
   labelName: string | null;
   labelColor: string;
   widgetTheme: WidgetThemeConfig;
+  aiConfig?: AiConfig;
 }
 
 export interface TagRow {
@@ -55,6 +66,14 @@ export interface MacroRow {
   content: string;
 }
 
+export interface KnowledgeRow {
+  id: string;
+  websiteId: string | null;
+  title: string;
+  content: string;
+  isActive: boolean;
+}
+
 export interface UserRow {
   id: string;
   name: string;
@@ -68,17 +87,21 @@ export function WebsitesManager({
   initialWebsites,
   initialTags = [],
   initialMacros = [],
+  initialKnowledge = [],
   initialUsers = [],
   currentUser,
+  geminiConfigured = false,
 }: {
   initialWebsites: WebsiteRow[];
   initialTags?: TagRow[];
   initialMacros?: MacroRow[];
+  initialKnowledge?: KnowledgeRow[];
   initialUsers?: UserRow[];
   currentUser?: UserRow;
+  geminiConfigured?: boolean;
 }) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<"websites" | "tags" | "macros" | "users">("websites");
+  const [activeTab, setActiveTab] = useState<"websites" | "tags" | "macros" | "ai" | "users">("websites");
 
   // Websites state
   const [websites, setWebsites] = useState<WebsiteRow[]>(initialWebsites);
@@ -220,6 +243,165 @@ export function WebsitesManager({
       }
     } finally {
       setDeletingMacroId(null);
+    }
+  }
+
+  // AI & Knowledge Base state
+  const [knowledge, setKnowledge] = useState<KnowledgeRow[]>(initialKnowledge);
+  const [aiDrafts, setAiDrafts] = useState<Record<string, AiConfig>>(() =>
+    Object.fromEntries(
+      initialWebsites.map((w) => [
+        w.id,
+        w.aiConfig ?? {
+          enabled: true,
+          personaName: "Support Assistant",
+          systemInstructions: "Be helpful, concise, and escalate to a human agent if unsure.",
+          maxTurnsBeforeHandoff: 5,
+          autoReplyEmail: false,
+        },
+      ])
+    )
+  );
+  const [savingAiId, setSavingAiId] = useState<string | null>(null);
+  const [savedAiId, setSavedAiId] = useState<string | null>(null);
+  const [kbWebsiteId, setKbWebsiteId] = useState<string>("");
+  const [kbTitle, setKbTitle] = useState("");
+  const [kbContent, setKbContent] = useState("");
+  const [creatingKb, setCreatingKb] = useState(false);
+  const [kbError, setKbError] = useState<string | null>(null);
+  const [editingKbId, setEditingKbId] = useState<string | null>(null);
+  const [editKbWebsiteId, setEditKbWebsiteId] = useState<string>("");
+  const [editKbTitle, setEditKbTitle] = useState("");
+  const [editKbContent, setEditKbContent] = useState("");
+  const [savingKb, setSavingKb] = useState(false);
+  const [confirmDeleteKbId, setConfirmDeleteKbId] = useState<string | null>(null);
+  const [deletingKbId, setDeletingKbId] = useState<string | null>(null);
+
+  async function handleSaveAiConfig(websiteId: string) {
+    const draft = aiDrafts[websiteId];
+    if (!draft || savingAiId) return;
+    setSavingAiId(websiteId);
+    setKbError(null);
+    try {
+      const res = await fetch(`/api/websites/${websiteId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ aiConfig: draft }),
+      });
+      const data = (await res.json()) as { website?: WebsiteRow; error?: string };
+      if (!res.ok) {
+        setKbError(data.error ?? "Failed to save AI settings");
+      } else if (data.website) {
+        setWebsites((prev) =>
+          prev.map((w) => (w.id === websiteId ? data.website! : w))
+        );
+        setSavedAiId(websiteId);
+        setTimeout(() => setSavedAiId((id) => (id === websiteId ? null : id)), 2000);
+      }
+    } finally {
+      setSavingAiId(null);
+    }
+  }
+
+  async function handleCreateKb(e: React.FormEvent) {
+    e.preventDefault();
+    if (!kbTitle.trim() || !kbContent.trim() || creatingKb) return;
+    setKbError(null);
+    setCreatingKb(true);
+    try {
+      const res = await fetch("/api/knowledge", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          websiteId: kbWebsiteId || null,
+          title: kbTitle.trim(),
+          content: kbContent.trim(),
+        }),
+      });
+      const data = (await res.json()) as { article?: KnowledgeRow; error?: string };
+      if (!res.ok) {
+        setKbError(data.error ?? "Failed to create article");
+      } else if (data.article) {
+        setKnowledge((prev) =>
+          [...prev, data.article!].sort((a, b) => a.title.localeCompare(b.title))
+        );
+        setKbTitle("");
+        setKbContent("");
+      }
+    } finally {
+      setCreatingKb(false);
+    }
+  }
+
+  function startEditKb(a: KnowledgeRow) {
+    setEditingKbId(a.id);
+    setEditKbWebsiteId(a.websiteId ?? "");
+    setEditKbTitle(a.title);
+    setEditKbContent(a.content);
+    setKbError(null);
+  }
+
+  async function handleSaveKb(articleId: string) {
+    if (!editKbTitle.trim() || !editKbContent.trim() || savingKb) return;
+    setKbError(null);
+    setSavingKb(true);
+    try {
+      const res = await fetch(`/api/knowledge/${articleId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          websiteId: editKbWebsiteId || null,
+          title: editKbTitle.trim(),
+          content: editKbContent.trim(),
+        }),
+      });
+      const data = (await res.json()) as { article?: KnowledgeRow; error?: string };
+      if (!res.ok) {
+        setKbError(data.error ?? "Failed to update article");
+      } else if (data.article) {
+        setKnowledge((prev) =>
+          prev
+            .map((a) => (a.id === articleId ? data.article! : a))
+            .sort((a, b) => a.title.localeCompare(b.title))
+        );
+        setEditingKbId(null);
+      }
+    } finally {
+      setSavingKb(false);
+    }
+  }
+
+  async function handleToggleKbActive(a: KnowledgeRow) {
+    const res = await fetch(`/api/knowledge/${a.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isActive: !a.isActive }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { article?: KnowledgeRow };
+      if (data.article) {
+        setKnowledge((prev) =>
+          prev.map((item) => (item.id === a.id ? data.article! : item))
+        );
+      }
+    }
+  }
+
+  async function handleDeleteKb(articleId: string) {
+    if (deletingKbId) return;
+    setKbError(null);
+    setDeletingKbId(articleId);
+    try {
+      const res = await fetch(`/api/knowledge/${articleId}`, { method: "DELETE" });
+      if (!res.ok) {
+        const data = (await res.json()) as { error?: string };
+        setKbError(data.error ?? "Failed to delete article");
+      } else {
+        setKnowledge((prev) => prev.filter((a) => a.id !== articleId));
+        setConfirmDeleteKbId(null);
+      }
+    } finally {
+      setDeletingKbId(null);
     }
   }
 
@@ -603,6 +785,18 @@ export function WebsitesManager({
           >
             <Zap className="h-3.5 w-3.5" />
             Macros ({macros.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("ai")}
+            className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold transition ${
+              activeTab === "ai"
+                ? "border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400"
+                : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            AI &amp; Knowledge ({knowledge.length})
           </button>
           {currentUser?.role === "admin" && (
             <button
@@ -1391,6 +1585,389 @@ export function WebsitesManager({
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeleteMacroId(m.id)}
+                                  className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:bg-slate-800 dark:text-red-400 dark:hover:bg-red-950/40"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                  Delete
+                                </button>
+                              )}
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : activeTab === "ai" ? (
+          /* AI & Knowledge Base Screen */
+          <div className="space-y-6">
+            <div
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 text-xs ${
+                geminiConfigured
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200"
+                  : "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200"
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <Bot className="h-4 w-4 shrink-0" />
+                <span>
+                  {geminiConfigured ? (
+                    <>
+                      <strong>Google Gemini Connected</strong> — AI First-Responder and AI Email Drafts are active.
+                    </>
+                  ) : (
+                    <>
+                      <strong>GEMINI_API_KEY not set</strong> — Add your free Google AI Studio key (<code className="rounded bg-black/10 px-1 py-0.5 font-mono">GEMINI_API_KEY</code>) in Railway Variables to enable AI replies &amp; drafts.
+                    </>
+                  )}
+                </span>
+              </div>
+            </div>
+
+            {kbError && (
+              <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+                {kbError}
+              </div>
+            )}
+
+            {/* Per-Website AI Configuration */}
+            <div className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              <div className="border-b border-slate-200 px-5 py-3 dark:border-slate-800">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Website AI Assistant Settings
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  Configure live chat auto-replies and brand instructions for each website.
+                </p>
+              </div>
+              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                {websites.map((w) => {
+                  const draft = aiDrafts[w.id] ?? {
+                    enabled: true,
+                    personaName: "Support Assistant",
+                    systemInstructions:
+                      "Be helpful, concise, and escalate to a human agent if unsure.",
+                    maxTurnsBeforeHandoff: 5,
+                    autoReplyEmail: false,
+                  };
+                  const updateDraft = (patch: Partial<AiConfig>) =>
+                    setAiDrafts((prev) => ({
+                      ...prev,
+                      [w.id]: { ...draft, ...patch },
+                    }));
+
+                  return (
+                    <div key={w.id} className="space-y-3 p-5">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="h-2.5 w-2.5 rounded-full"
+                            style={{ backgroundColor: w.labelColor || "#475569" }}
+                          />
+                          <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                            {w.name}
+                          </span>
+                          <span className="text-[11px] text-slate-400">{w.domain}</span>
+                        </div>
+                        <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+                          <input
+                            type="checkbox"
+                            checked={draft.enabled}
+                            onChange={(e) => updateDraft({ enabled: e.target.checked })}
+                            className="h-3.5 w-3.5 rounded border-slate-300 accent-blue-600"
+                          />
+                          <span>Enable AI Live Chat First-Responder</span>
+                        </label>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div>
+                          <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                            AI Assistant Name
+                          </label>
+                          <input
+                            type="text"
+                            value={draft.personaName}
+                            onChange={(e) => updateDraft({ personaName: e.target.value })}
+                            placeholder="Support Assistant"
+                            className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                            Max AI Replies Before Human Handoff
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={20}
+                            value={draft.maxTurnsBeforeHandoff}
+                            onChange={(e) =>
+                              updateDraft({
+                                maxTurnsBeforeHandoff: Math.max(
+                                  1,
+                                  Math.min(20, Number(e.target.value) || 5)
+                                ),
+                              })
+                            }
+                            className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                          Brand Tone &amp; Instructions
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={draft.systemInstructions}
+                          onChange={(e) =>
+                            updateDraft({ systemInstructions: e.target.value })
+                          }
+                          placeholder="e.g. Friendly UK English. Never promise refunds without human review."
+                          className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                        />
+                      </div>
+
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          disabled={savingAiId === w.id}
+                          onClick={() => handleSaveAiConfig(w.id)}
+                          className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                        >
+                          {savingAiId === w.id ? "Saving..." : "Save AI Settings"}
+                        </button>
+                        {savedAiId === w.id && (
+                          <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                            Saved
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Add Knowledge Article */}
+            <form
+              onSubmit={handleCreateKb}
+              className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+            >
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Add Company Knowledge Article
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                Add FAQs, shipping/turnaround times, refund policies, or product info that Gemini will use for both live chat replies and email drafts.
+              </p>
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                    Website Scope
+                  </label>
+                  <select
+                    value={kbWebsiteId}
+                    onChange={(e) => setKbWebsiteId(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  >
+                    <option value="">All Websites (Global)</option>
+                    {websites.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                    Topic / Title
+                  </label>
+                  <input
+                    type="text"
+                    value={kbTitle}
+                    onChange={(e) => setKbTitle(e.target.value)}
+                    placeholder="e.g. Delivery & Turnaround Times"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    required
+                  />
+                </div>
+              </div>
+              <div className="mt-3">
+                <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                  Details / Policy
+                </label>
+                <textarea
+                  rows={4}
+                  value={kbContent}
+                  onChange={(e) => setKbContent(e.target.value)}
+                  placeholder="Write the factual details the AI should know..."
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  required
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={creatingKb}
+                className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                {creatingKb ? "Adding..." : "Add Knowledge Article"}
+              </button>
+            </form>
+
+            {/* Knowledge Base List */}
+            <div className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              <div className="border-b border-slate-200 px-5 py-3 dark:border-slate-800">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Knowledge Base ({knowledge.length})
+                </h2>
+              </div>
+              {knowledge.length === 0 ? (
+                <p className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                  No knowledge articles yet. Add your first company info article above.
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {knowledge.map((a) => {
+                    const isEditingKb = editingKbId === a.id;
+                    const isConfirmingKbDelete = confirmDeleteKbId === a.id;
+                    const siteLabel = a.websiteId
+                      ? websites.find((w) => w.id === a.websiteId)?.name ?? "Site"
+                      : "All Websites";
+
+                    return (
+                      <div
+                        key={a.id}
+                        className="flex flex-wrap items-start justify-between gap-3 px-5 py-3.5"
+                      >
+                        {isEditingKb ? (
+                          <div className="flex flex-1 flex-col gap-2.5">
+                            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                              <div>
+                                <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                                  Website Scope
+                                </label>
+                                <select
+                                  value={editKbWebsiteId}
+                                  onChange={(e) => setEditKbWebsiteId(e.target.value)}
+                                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                                >
+                                  <option value="">All Websites (Global)</option>
+                                  {websites.map((w) => (
+                                    <option key={w.id} value={w.id}>
+                                      {w.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                                  Title
+                                </label>
+                                <input
+                                  type="text"
+                                  value={editKbTitle}
+                                  onChange={(e) => setEditKbTitle(e.target.value)}
+                                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                                />
+                              </div>
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                                Details / Policy
+                              </label>
+                              <textarea
+                                rows={3}
+                                value={editKbContent}
+                                onChange={(e) => setEditKbContent(e.target.value)}
+                                className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                              />
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={
+                                  savingKb || !editKbTitle.trim() || !editKbContent.trim()
+                                }
+                                onClick={() => handleSaveKb(a.id)}
+                                className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                              >
+                                {savingKb ? "Saving..." : "Save"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingKbId(null)}
+                                className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                                  {a.title}
+                                </span>
+                                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                  {siteLabel}
+                                </span>
+                                {!a.isActive && (
+                                  <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+                                    Paused
+                                  </span>
+                                )}
+                              </div>
+                              <p className="mt-1 whitespace-pre-wrap text-xs text-slate-600 dark:text-slate-400">
+                                {a.content}
+                              </p>
+                            </div>
+
+                            <div className="flex shrink-0 items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleKbActive(a)}
+                                className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                              >
+                                {a.isActive ? "Pause" : "Activate"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => startEditKb(a)}
+                                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                              >
+                                <Pencil className="h-3 w-3" />
+                                Edit
+                              </button>
+
+                              {isConfirmingKbDelete ? (
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    disabled={deletingKbId === a.id}
+                                    onClick={() => handleDeleteKb(a.id)}
+                                    className="rounded-md bg-red-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                                  >
+                                    {deletingKbId === a.id ? "Deleting..." : "Confirm"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteKbId(null)}
+                                    className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteKbId(a.id)}
                                   className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:bg-slate-800 dark:text-red-400 dark:hover:bg-red-950/40"
                                 >
                                   <Trash2 className="h-3 w-3" />

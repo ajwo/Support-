@@ -236,10 +236,21 @@ export const aiHandoffEvents = pgTable("ai_handoff_events", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
+export const knowledgeArticles = pgTable("knowledge_articles", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  websiteId: uuid("website_id").references(() => websites.id, { onDelete: "cascade" }), // null = all websites
+  title: text("title").notNull(),
+  content: text("content").notNull(),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
 // Relations
 export const websitesRelations = relations(websites, ({ many }) => ({
   conversations: many(conversations),
   cannedResponses: many(cannedResponses),
+  knowledgeArticles: many(knowledgeArticles),
 }));
 
 export const contactsRelations = relations(contacts, ({ many }) => ({

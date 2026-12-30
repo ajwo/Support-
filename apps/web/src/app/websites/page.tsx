@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation";
-import { db, cannedResponses, conversationTags, tags, users, websites } from "@support/db";
+import { db, cannedResponses, conversationTags, knowledgeArticles, tags, users, websites } from "@support/db";
 import { asc, count, eq } from "drizzle-orm";
 import { getCurrentUser } from "@/lib/auth";
+import { isGeminiConfigured } from "@/lib/ai";
 import { WebsitesManager } from "@/components/WebsitesManager";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +24,7 @@ export default async function WebsitesPage() {
       labelName: websites.labelName,
       labelColor: websites.labelColor,
       widgetTheme: websites.widgetTheme,
+      aiConfig: websites.aiConfig,
     })
     .from(websites)
     .orderBy(asc(websites.name));
@@ -49,6 +51,17 @@ export default async function WebsitesPage() {
     .from(cannedResponses)
     .orderBy(asc(cannedResponses.title));
 
+  const knowledgeRows = await db
+    .select({
+      id: knowledgeArticles.id,
+      websiteId: knowledgeArticles.websiteId,
+      title: knowledgeArticles.title,
+      content: knowledgeArticles.content,
+      isActive: knowledgeArticles.isActive,
+    })
+    .from(knowledgeArticles)
+    .orderBy(asc(knowledgeArticles.title));
+
   const userRows =
     currentUser.role === "admin"
       ? await db
@@ -74,8 +87,10 @@ export default async function WebsitesPage() {
         usageCount: Number(t.usageCount),
       }))}
       initialMacros={macroRows}
+      initialKnowledge={knowledgeRows}
       initialUsers={userRows}
       currentUser={currentUser}
+      geminiConfigured={isGeminiConfigured()}
     />
   );
 }

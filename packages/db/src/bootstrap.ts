@@ -156,6 +156,16 @@ CREATE TABLE IF NOT EXISTS "ai_handoff_events" (
   "created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS "knowledge_articles" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "website_id" uuid REFERENCES "public"."websites"("id") ON DELETE cascade,
+  "title" text NOT NULL,
+  "content" text NOT NULL,
+  "is_active" boolean DEFAULT true NOT NULL,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS "contacts_email_idx" ON "contacts" USING btree ("email");
 CREATE INDEX IF NOT EXISTS "conversations_website_status_idx" ON "conversations" USING btree ("website_id","status");
 CREATE INDEX IF NOT EXISTS "conversations_assigned_idx" ON "conversations" USING btree ("assigned_agent_id");
