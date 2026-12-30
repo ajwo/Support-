@@ -178,10 +178,10 @@ async function main() {
             },
           });
 
-          if (conv.aiActive && isGeminiConfigured()) {
+          if (isGeminiConfigured()) {
             void (async () => {
               try {
-                const [[site], [contact], history] = await Promise.all([
+                const [[site], [contact], history, handoffs] = await Promise.all([
                   db
                     .select()
                     .from(websites)
@@ -200,10 +200,25 @@ async function main() {
                     .from(messages)
                     .where(eq(messages.conversationId, conv.id))
                     .orderBy(asc(messages.createdAt)),
+                  db
+                    .select({ id: aiHandoffEvents.id })
+                    .from(aiHandoffEvents)
+                    .where(eq(aiHandoffEvents.conversationId, conv.id))
+                    .limit(1),
                 ]);
 
-                if (!site || !contact || !site.aiConfig?.enabled) return;
-                if (history.some((m) => m.senderType === "agent")) return;
+                if (!site || !contact || !site.aiConfig?.enabled) {
+                  console.log("[ai] Skipping: site AI disabled or missing site/contact", conv.id);
+                  return;
+                }
+                if (history.some((m) => m.senderType === "agent")) {
+                  console.log("[ai] Skipping: human agent already replied", conv.id);
+                  return;
+                }
+                if (!conv.aiActive && handoffs.length > 0) {
+                  console.log("[ai] Skipping: conversation already handed off", conv.id);
+                  return;
+                }
 
                 const aiTurnsSoFar = history.filter((m) => m.senderType === "ai").length;
                 const aiResult = await generateChatAiResponse({
@@ -262,17 +277,17 @@ async function main() {
                   },
                 });
 
-                if (aiResult.shouldHandoff) {
-                  realtimeHub.broadcastToAgents({
-                    type: "conversation:updated",
-                    conversationId: conv.id,
-                    aiActive: false,
-                  });
-                }
+                realtimeHub.broadcastToAgents({
+                  type: "conversation:updated",
+                  conversationId: conv.id,
+                  aiActive: !aiResult.shouldHandoff,
+                });
               } catch (aiErr) {
                 console.error("[ai] Live chat auto-reply failed:", aiErr);
               }
             })();
+          } else {
+            console.log("[ai] Skipping live chat auto-reply: GEMINI_API_KEY is not set.");
           }
         }
       } catch (err) {

@@ -217,12 +217,23 @@ export async function generateChatAiResponse({
     jsonMode: true,
   });
 
-  const parsed = JSON.parse(raw) as {
+  const cleaned = raw
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+
+  let parsed: {
     reply?: string;
     shouldHandoff?: boolean;
     handoffReason?: "explicit_request" | "low_confidence" | "negative_sentiment" | null;
     handoffSummary?: string | null;
-  };
+  } = {};
+
+  try {
+    parsed = JSON.parse(cleaned) as typeof parsed;
+  } catch {
+    parsed = { reply: cleaned, shouldHandoff: false };
+  }
 
   return {
     reply:
