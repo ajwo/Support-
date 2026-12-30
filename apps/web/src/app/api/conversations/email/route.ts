@@ -131,13 +131,13 @@ export async function POST(req: NextRequest) {
       priority: createdConv.priority,
       aiActive: createdConv.aiActive,
       subject: createdConv.subject,
-      lastMessageText: createdMsg.bodyText,
       lastMessageAt: createdConv.lastMessageAt.toISOString(),
       createdAt: createdConv.createdAt.toISOString(),
       website: {
         id: website.id,
         name: website.name,
         domain: website.domain,
+        supportEmail: website.supportEmail,
         labelName: website.labelName,
         labelColor: website.labelColor,
       },
@@ -155,6 +155,16 @@ export async function POST(req: NextRequest) {
         name: currentUser.name,
       },
       tags: [],
+      messages: [
+        {
+          id: createdMsg.id,
+          senderType: "agent" as const,
+          senderName,
+          bodyText: createdMsg.bodyText,
+          isInternalNote: false,
+          createdAt: createdMsg.createdAt.toISOString(),
+        },
+      ],
     };
 
     realtimeHub.broadcastToAgents({

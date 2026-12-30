@@ -279,7 +279,13 @@ export function UnifiedInbox({
           };
 
           if (data.type === "conversation:new" && data.conversation) {
-            const incoming = data.conversation;
+            const incoming: InboxConversation = {
+              ...data.conversation,
+              messages: Array.isArray(data.conversation.messages)
+                ? data.conversation.messages
+                : [],
+              tags: Array.isArray(data.conversation.tags) ? data.conversation.tags : [],
+            };
             setConversations((prev) => {
               if (prev.some((c) => c.id === incoming.id)) return prev;
               return [incoming, ...prev];

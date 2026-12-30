@@ -265,13 +265,13 @@ export async function POST(req: NextRequest) {
           priority: createdConv.priority,
           aiActive: createdConv.aiActive,
           subject: createdConv.subject,
-          lastMessageText: bodyText,
           lastMessageAt: createdConv.lastMessageAt.toISOString(),
           createdAt: createdConv.createdAt.toISOString(),
           website: {
             id: matchedWebsite.id,
             name: matchedWebsite.name,
             domain: matchedWebsite.domain,
+            supportEmail: matchedWebsite.supportEmail,
             labelName: matchedWebsite.labelName,
             labelColor: matchedWebsite.labelColor,
           },
@@ -286,6 +286,16 @@ export async function POST(req: NextRequest) {
           },
           assignedAgent: null,
           tags: [],
+          messages: [
+            {
+              id: createdMsg.id,
+              senderType: "contact",
+              senderName: contact.name || contact.email || "Customer",
+              bodyText: createdMsg.bodyText,
+              isInternalNote: false,
+              createdAt: createdMsg.createdAt.toISOString(),
+            },
+          ],
         },
       });
     }
