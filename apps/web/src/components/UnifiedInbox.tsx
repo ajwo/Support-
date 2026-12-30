@@ -972,6 +972,9 @@ export function UnifiedInbox({
       document.documentElement.classList.remove("dark");
       localStorage.setItem("emfin_theme", "light");
     }
+    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+      m.setAttribute("content", next ? "#0f172a" : "#ffffff");
+    });
   }
 
   useEffect(() => {
@@ -1577,7 +1580,7 @@ export function UnifiedInbox({
   }
 
   return (
-    <div className="fixed inset-0 flex flex-col overflow-hidden bg-slate-50 dark:bg-slate-950">
+    <div className="fixed inset-0 flex flex-col overflow-hidden bg-slate-50 pb-[env(safe-area-inset-bottom)] dark:bg-slate-950">
       {/* Top Bar */}
       <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 sm:px-4 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">

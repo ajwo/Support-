@@ -20,6 +20,9 @@ export function ThemeToggle() {
       document.documentElement.classList.remove("dark");
       localStorage.setItem("emfin_theme", "light");
     }
+    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+      m.setAttribute("content", next ? "#0f172a" : "#ffffff");
+    });
   }
 
   return (
