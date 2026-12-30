@@ -31,6 +31,7 @@ import {
   Maximize2,
   MessageSquare,
   Minimize2,
+  Moon,
   Paperclip,
   Pencil,
   Plus,
@@ -40,6 +41,7 @@ import {
   Slash,
   Star,
   StickyNote,
+  Sun,
   Tag,
   Trash2,
   Underline,
@@ -51,7 +53,6 @@ import {
   Zap,
   ZoomIn,
 } from "lucide-react";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { sanitizeRichHtml } from "@/lib/sanitize";
 import {
   COUNTRIES,
@@ -227,6 +228,9 @@ export function UnifiedInbox({
     Array<{ id: string; message: string; type: "info" | "error" }>
   >([]);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement | null>(null);
+  const [isDarkTheme, setIsDarkTheme] = useState(false);
   const [signOutModalOpen, setSignOutModalOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [viewingByConv, setViewingByConv] = useState<
@@ -904,15 +908,34 @@ export function UnifiedInbox({
   }, [usingDemoData]);
 
   useEffect(() => {
-    if (!websiteMenuOpen) return;
+    setIsDarkTheme(document.documentElement.classList.contains("dark"));
+  }, []);
+
+  function toggleTheme() {
+    const next = !isDarkTheme;
+    setIsDarkTheme(next);
+    if (next) {
+      document.documentElement.classList.add("dark");
+      localStorage.setItem("emfin_theme", "dark");
+    } else {
+      document.documentElement.classList.remove("dark");
+      localStorage.setItem("emfin_theme", "light");
+    }
+  }
+
+  useEffect(() => {
+    if (!websiteMenuOpen && !userMenuOpen) return;
     function onMouseDown(e: MouseEvent) {
       if (websiteMenuRef.current && !websiteMenuRef.current.contains(e.target as Node)) {
         setWebsiteMenuOpen(false);
       }
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false);
+      }
     }
     window.addEventListener("mousedown", onMouseDown);
     return () => window.removeEventListener("mousedown", onMouseDown);
-  }, [websiteMenuOpen]);
+  }, [websiteMenuOpen, userMenuOpen]);
 
   function toggleWebsiteFilter(siteId: string) {
     setSelectedWebsiteIds((prev) =>
@@ -939,8 +962,8 @@ export function UnifiedInbox({
         if (!lastMsg || lastMsg.senderType !== "contact") return false;
       }
       if (search.trim()) {
-        const q = search.toLowerCase();
-        const hay = `${c.subject ?? ""} ${c.contact.name ?? ""} ${c.contact.email ?? ""} ${c.website.name} ${c.website.labelName ?? ""}`.toLowerCase();
+        const q = search.trim().toLowerCase();
+        const hay = `#${c.ticketNumber} ${c.ticketNumber} ${c.subject ?? ""} ${c.contact.name ?? ""} ${c.contact.email ?? ""} ${c.website.name} ${c.website.labelName ?? ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -1510,24 +1533,7 @@ export function UnifiedInbox({
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
-          {currentUser && (
-            <span className="hidden text-xs font-medium text-slate-600 dark:text-slate-300 md:inline">
-              {currentUser.name}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={() => setCommandPaletteOpen(true)}
-            title="Command Palette (Cmd/Ctrl + K)"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-          >
-            <Command className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
-            <span className="hidden lg:inline">Search</span>
-            <kbd className="hidden rounded bg-slate-100 px-1 py-0.5 text-[10px] font-semibold text-slate-500 dark:bg-slate-700 dark:text-slate-300 lg:inline">
-              ⌘K
-            </kbd>
-          </button>
+        <div className="flex shrink-0 items-center gap-2">
           {websites.length > 0 && (
             <button
               type="button"
@@ -1539,7 +1545,7 @@ export function UnifiedInbox({
                 setComposeOpen(true);
               }}
               title="Compose Email"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-700"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white transition hover:bg-blue-700"
             >
               <Mail className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Compose Email</span>
@@ -1549,44 +1555,88 @@ export function UnifiedInbox({
             href="/analytics"
             title="Analytics"
             aria-label="Analytics"
-            className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
           >
-            <BarChart3 className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
+            <BarChart3 className="h-4 w-4" />
           </Link>
           <Link
             href="/websites"
             title="Settings"
             aria-label="Settings"
-            className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
           >
-            <Settings className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
+            <Settings className="h-4 w-4" />
           </Link>
-
           <button
             type="button"
             onClick={() => setSoundEnabled((s) => !s)}
             title={soundEnabled ? "Mute notification sound" : "Enable notification sound"}
             aria-label={soundEnabled ? "Mute notification sound" : "Enable notification sound"}
-            className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
           >
             {soundEnabled ? (
-              <Volume2 className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+              <Volume2 className="h-4 w-4 text-blue-600 dark:text-blue-400" />
             ) : (
-              <VolumeX className="h-3.5 w-3.5 text-slate-400" />
+              <VolumeX className="h-4 w-4 text-slate-400" />
             )}
           </button>
 
-          <ThemeToggle />
+          {/* User Initials Badge & Menu */}
+          <div ref={userMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setUserMenuOpen((o) => !o)}
+              title={currentUser?.name || "Account"}
+              aria-label="User menu"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white ring-2 ring-slate-200 transition hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:ring-slate-700 dark:hover:bg-white"
+            >
+              {getInitials(currentUser?.name ?? null, currentUser?.email ?? null)}
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setSignOutModalOpen(true)}
-            title="Sign out"
-            aria-label="Sign out"
-            className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-          >
-            <LogOut className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
-          </button>
+            {userMenuOpen && (
+              <div className="absolute right-0 z-40 mt-2 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                {currentUser && (
+                  <div className="border-b border-slate-100 px-3.5 py-2.5 dark:border-slate-800">
+                    <p className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      {currentUser.name}
+                    </p>
+                    <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                      {currentUser.email}
+                    </p>
+                  </div>
+                )}
+                <div className="py-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      toggleTheme();
+                    }}
+                    className="flex w-full items-center justify-between px-3.5 py-2 text-left text-xs text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    <span className="flex items-center gap-2">
+                      {isDarkTheme ? (
+                        <Sun className="h-3.5 w-3.5 text-amber-400" />
+                      ) : (
+                        <Moon className="h-3.5 w-3.5 text-slate-500" />
+                      )}
+                      <span>{isDarkTheme ? "Light Mode" : "Dark Mode"}</span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      setSignOutModalOpen(true);
+                    }}
+                    className="flex w-full items-center gap-2 px-3.5 py-2 text-left text-xs text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
@@ -3632,6 +3682,7 @@ export function UnifiedInbox({
                     if (!q) return true;
                     return (
                       `#${c.ticketNumber}`.includes(q) ||
+                      `${c.ticketNumber}`.includes(q) ||
                       (c.contact.name ?? "").toLowerCase().includes(q) ||
                       (c.contact.email ?? "").toLowerCase().includes(q) ||
                       (c.subject ?? "").toLowerCase().includes(q)
