@@ -58,6 +58,18 @@ export function CountryFlag({ code }: { code?: string | null }) {
   );
 }
 
+function formatListTimestamp(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(date);
+}
+
 export interface InboxConversation {
   id: string;
   ticketNumber: number;
@@ -750,27 +762,35 @@ export function UnifiedInbox({
                       </p>
                     )}
 
-                    <div className="mt-2 flex items-center gap-1.5">
-                      <span
-                        className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                          conv.channel === "web_chat"
-                            ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
-                            : "bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300"
-                        }`}
-                      >
-                        {conv.channel === "web_chat" ? (
-                          <MessageSquare className="h-2.5 w-2.5" />
-                        ) : (
-                          <Mail className="h-2.5 w-2.5" />
-                        )}
-                        {conv.channel === "web_chat" ? "Chat" : "Email"}
-                      </span>
-                      {conv.aiActive && (
-                        <span className="inline-flex items-center gap-0.5 rounded bg-purple-50 px-1.5 py-0.5 text-[10px] font-medium text-purple-700 dark:bg-purple-950/60 dark:text-purple-300">
-                          <Bot className="h-2.5 w-2.5" />
-                          AI
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                            conv.channel === "web_chat"
+                              ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
+                              : "bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300"
+                          }`}
+                        >
+                          {conv.channel === "web_chat" ? (
+                            <MessageSquare className="h-2.5 w-2.5" />
+                          ) : (
+                            <Mail className="h-2.5 w-2.5" />
+                          )}
+                          {conv.channel === "web_chat" ? "Chat" : "Email"}
                         </span>
-                      )}
+                        {conv.aiActive && (
+                          <span className="inline-flex items-center gap-0.5 rounded bg-purple-50 px-1.5 py-0.5 text-[10px] font-medium text-purple-700 dark:bg-purple-950/60 dark:text-purple-300">
+                            <Bot className="h-2.5 w-2.5" />
+                            AI
+                          </span>
+                        )}
+                      </div>
+                      <span
+                        suppressHydrationWarning
+                        className="shrink-0 text-[10px] text-slate-400 dark:text-slate-500"
+                      >
+                        {formatListTimestamp(conv.lastMessageAt)}
+                      </span>
                     </div>
                   </button>
                 );
