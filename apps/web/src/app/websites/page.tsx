@@ -1,5 +1,5 @@
-import { db, websites } from "@support/db";
-import { asc } from "drizzle-orm";
+import { db, conversationTags, tags, websites } from "@support/db";
+import { asc, count, eq } from "drizzle-orm";
 import { WebsitesManager } from "@/components/WebsitesManager";
 
 export const dynamic = "force-dynamic";
@@ -19,5 +19,27 @@ export default async function WebsitesPage() {
     .from(websites)
     .orderBy(asc(websites.name));
 
-  return <WebsitesManager initialWebsites={rows} />;
+  const tagRows = await db
+    .select({
+      id: tags.id,
+      name: tags.name,
+      color: tags.color,
+      usageCount: count(conversationTags.conversationId),
+    })
+    .from(tags)
+    .leftJoin(conversationTags, eq(tags.id, conversationTags.tagId))
+    .groupBy(tags.id)
+    .orderBy(asc(tags.name));
+
+  return (
+    <WebsitesManager
+      initialWebsites={rows}
+      initialTags={tagRows.map((t) => ({
+        id: t.id,
+        name: t.name,
+        color: t.color,
+        usageCount: Number(t.usageCount),
+      }))}
+    />
+  );
 }
