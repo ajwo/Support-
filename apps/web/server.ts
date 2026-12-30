@@ -46,6 +46,13 @@ async function main() {
           conversationId?: string;
           senderType?: "contact" | "agent";
           bodyText?: string;
+          attachments?: Array<{
+            id: string;
+            filename: string;
+            contentType: string;
+            size: number;
+            url: string;
+          }>;
           isTyping?: boolean;
           agentId?: string;
           agentName?: string;
@@ -87,11 +94,25 @@ async function main() {
           return;
         }
 
-        if (
-          msg.type === "visitor:message" &&
-          msg.conversationId &&
-          msg.bodyText?.trim()
-        ) {
+        const safeAttachments = Array.isArray(msg.attachments)
+          ? msg.attachments
+              .slice(0, 5)
+              .filter(
+                (a) =>
+                  a &&
+                  typeof a.filename === "string" &&
+                  typeof a.url === "string" &&
+                  a.url.startsWith("data:")
+              )
+          : [];
+
+        const finalBodyText =
+          msg.bodyText?.trim() ||
+          (safeAttachments.length > 0
+            ? `Sent attachment: ${safeAttachments.map((a) => a.filename).join(", ")}`
+            : "");
+
+        if (msg.type === "visitor:message" && msg.conversationId && finalBodyText) {
           const [conv] = await db
             .select()
             .from(conversations)
@@ -105,7 +126,8 @@ async function main() {
               conversationId: conv.id,
               senderType: "contact",
               senderId: conv.contactId,
-              bodyText: msg.bodyText.trim(),
+              bodyText: finalBodyText,
+              attachments: safeAttachments,
               isInternalNote: false,
             })
             .returning();
@@ -123,6 +145,7 @@ async function main() {
               id: created.id,
               senderType: created.senderType,
               bodyText: created.bodyText,
+              attachments: created.attachments,
               isInternalNote: created.isInternalNote,
               createdAt: created.createdAt.toISOString(),
             },

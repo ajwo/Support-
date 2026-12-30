@@ -48,6 +48,8 @@
     },
     ws: null,
     agentTyping: false,
+    attachments: [],
+    attachError: "",
   };
 
   var host = document.createElement("div");
@@ -61,6 +63,79 @@
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  function renderAttachmentsHtml(attachments, isVisitor) {
+    if (!Array.isArray(attachments) || attachments.length === 0) return "";
+    return (
+      '<div class="att-list">' +
+      attachments
+        .map(function (att) {
+          var isImg = att.contentType && att.contentType.indexOf("image/") === 0;
+          if (isImg) {
+            return (
+              '<a class="att-img-link" href="' +
+              escapeHtml(att.url) +
+              '" download="' +
+              escapeHtml(att.filename) +
+              '" target="_blank" rel="noreferrer">' +
+              '<img class="att-img" src="' +
+              escapeHtml(att.url) +
+              '" alt="' +
+              escapeHtml(att.filename) +
+              '" /></a>'
+            );
+          }
+          return (
+            '<a class="att-file ' +
+            (isVisitor ? "visitor" : "agent") +
+            '" href="' +
+            escapeHtml(att.url) +
+            '" download="' +
+            escapeHtml(att.filename) +
+            '">&#128206; ' +
+            escapeHtml(att.filename) +
+            "</a>"
+          );
+        })
+        .join("") +
+      "</div>"
+    );
+  }
+
+  function handleWidgetFiles(fileList) {
+    if (!fileList || fileList.length === 0) return;
+    state.attachError = "";
+    var maxBytes = 5 * 1024 * 1024;
+    var remaining = 5 - state.attachments.length;
+    if (remaining <= 0) {
+      state.attachError = "Maximum 5 files per message.";
+      render();
+      return;
+    }
+    var count = Math.min(fileList.length, remaining);
+    for (var i = 0; i < count; i++) {
+      (function (file) {
+        if (file.size > maxBytes) {
+          state.attachError = '"' + file.name + '" exceeds the 5 MB limit.';
+          render();
+          return;
+        }
+        var reader = new FileReader();
+        reader.onload = function () {
+          if (typeof reader.result !== "string") return;
+          state.attachments.push({
+            id: "watt-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
+            filename: file.name,
+            contentType: file.type || "application/octet-stream",
+            size: file.size,
+            url: reader.result,
+          });
+          render();
+        };
+        reader.readAsDataURL(file);
+      })(fileList[i]);
+    }
   }
 
   function render() {
@@ -88,6 +163,7 @@
           (isVisitor ? "background:" + color + ";color:#fff;" : "") +
           '">' +
           escapeHtml(m.bodyText) +
+          renderAttachmentsHtml(m.attachments, isVisitor) +
           "</div></div></div>"
         );
       })
@@ -103,6 +179,29 @@
     if (state.agentTyping) {
       msgsHtml += '<div class="typing">Support agent is typing...</div>';
     }
+
+    var pendingAttsHtml = "";
+    if (state.attachments.length > 0) {
+      pendingAttsHtml =
+        '<div class="pending-atts">' +
+        state.attachments
+          .map(function (att) {
+            return (
+              '<span class="pending-chip">' +
+              '<span class="pending-name">' +
+              escapeHtml(att.filename) +
+              "</span>" +
+              '<button type="button" class="pending-remove" data-att-id="' +
+              escapeHtml(att.id) +
+              '" aria-label="Remove">&times;</button></span>'
+            );
+          })
+          .join("") +
+        "</div>";
+    }
+    var attachErrHtml = state.attachError
+      ? '<div class="attach-err">' + escapeHtml(state.attachError) + "</div>"
+      : "";
 
     var bodyHtml = "";
     if (needsPreChat) {
@@ -135,7 +234,13 @@
         '<div class="messages" id="sd-messages">' +
         msgsHtml +
         "</div>" +
+        pendingAttsHtml +
+        attachErrHtml +
         '<form class="form" id="sd-form">' +
+        '  <input type="file" id="sd-file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip" style="display:none;" />' +
+        '  <button class="attach-btn" id="sd-attach" type="button" title="Attach image or file">' +
+        '    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>' +
+        "  </button>" +
         '  <input class="input" id="sd-input" type="text" placeholder="Write a message..." autocomplete="off" />' +
         '  <button class="send" type="submit">Send</button>' +
         "</form>";
@@ -164,11 +269,24 @@
       ".sender-name { font-size: 10px; font-weight: 600; color: #64748b; margin: 0 0 2px 4px; }" +
       ".bubble { padding: 9px 12px; border-radius: 12px; font-size: 13px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }" +
       ".bubble.agent { background: #fff; color: #0f172a; border: 1px solid #e2e8f0; }" +
+      ".att-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }" +
+      ".att-img-link { display: block; border-radius: 8px; overflow: hidden; }" +
+      ".att-img { max-width: 100%; max-height: 180px; border-radius: 8px; display: block; object-fit: contain; }" +
+      ".att-file { display: inline-flex; align-items: center; gap: 4px; padding: 5px 8px; border-radius: 8px; font-size: 12px; text-decoration: none; }" +
+      ".att-file.visitor { background: rgba(255,255,255,0.2); color: #fff; }" +
+      ".att-file.agent { background: #f1f5f9; color: #0f172a; }" +
+      ".pending-atts { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 12px; border-top: 1px solid #e2e8f0; background: #f8fafc; }" +
+      ".pending-chip { display: inline-flex; align-items: center; gap: 4px; background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 2px 6px; font-size: 11px; color: #334155; }" +
+      ".pending-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }" +
+      ".pending-remove { background: transparent; border: none; cursor: pointer; color: #64748b; font-size: 13px; line-height: 1; padding: 0 2px; }" +
+      ".attach-err { padding: 4px 12px; background: #fef2f2; color: #b91c1c; font-size: 11px; border-top: 1px solid #fecaca; }" +
       ".typing { font-size: 11px; color: #64748b; padding: 2px 4px; }" +
-      ".form { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid #e2e8f0; background: #fff; }" +
-      ".input { flex: 1; border: 1px solid #cbd5e1; border-radius: 10px; padding: 8px 10px; font-size: 13px; outline: none; font-family: inherit; box-sizing: border-box; }" +
+      ".form { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-top: 1px solid #e2e8f0; background: #fff; }" +
+      ".attach-btn { background: transparent; border: 1px solid #cbd5e1; border-radius: 10px; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: #475569; flex-shrink: 0; }" +
+      ".attach-btn:hover { background: #f1f5f9; color: #0f172a; }" +
+      ".input { flex: 1; min-width: 0; border: 1px solid #cbd5e1; border-radius: 10px; padding: 8px 10px; font-size: 13px; outline: none; font-family: inherit; box-sizing: border-box; }" +
       ".input:focus { border-color: " + color + "; }" +
-      ".send { border: none; border-radius: 10px; padding: 0 14px; font-size: 13px; font-weight: 600; color: #fff; background: " + color + "; cursor: pointer; }" +
+      ".send { border: none; border-radius: 10px; padding: 0 14px; height: 34px; font-size: 13px; font-weight: 600; color: #fff; background: " + color + "; cursor: pointer; flex-shrink: 0; }" +
       "</style>" +
       '<div class="panel">' +
       '  <div class="header">' +
@@ -216,15 +334,41 @@
       };
     }
 
+    var removeBtns = shadow.querySelectorAll(".pending-remove");
+    for (var r = 0; r < removeBtns.length; r++) {
+      removeBtns[r].onclick = function () {
+        var attId = this.getAttribute("data-att-id");
+        state.attachments = state.attachments.filter(function (a) {
+          return a.id !== attId;
+        });
+        render();
+      };
+    }
+
+    var attachBtn = shadow.getElementById("sd-attach");
+    var fileInput = shadow.getElementById("sd-file");
+    if (attachBtn && fileInput) {
+      attachBtn.onclick = function () {
+        fileInput.click();
+      };
+      fileInput.onchange = function () {
+        handleWidgetFiles(fileInput.files);
+        fileInput.value = "";
+      };
+    }
+
     var input = shadow.getElementById("sd-input");
     var form = shadow.getElementById("sd-form");
     if (form && input) {
       form.onsubmit = function (e) {
         e.preventDefault();
         var text = input.value.trim();
-        if (!text) return;
+        if (!text && state.attachments.length === 0) return;
+        var atts = state.attachments.slice();
+        state.attachments = [];
+        state.attachError = "";
         input.value = "";
-        sendMessage(text);
+        sendMessage(text, atts);
       };
       input.oninput = function () {
         if (state.ws && state.ws.readyState === 1 && state.conversationId) {
@@ -312,25 +456,25 @@
       });
   }
 
-  function sendMessage(text) {
+  function sendMessage(text, attachments) {
     if (!state.conversationId) {
       ensureSession(function (convId) {
-        dispatchWsMessage(convId, text);
+        dispatchWsMessage(convId, text, attachments);
       });
       return;
     }
-    dispatchWsMessage(state.conversationId, text);
+    dispatchWsMessage(state.conversationId, text, attachments);
   }
 
-  function dispatchWsMessage(convId, text) {
+  function dispatchWsMessage(convId, text, attachments) {
+    var payload = {
+      type: "visitor:message",
+      conversationId: convId,
+      bodyText: text,
+      attachments: Array.isArray(attachments) && attachments.length > 0 ? attachments : undefined,
+    };
     if (state.ws && state.ws.readyState === 1) {
-      state.ws.send(
-        JSON.stringify({
-          type: "visitor:message",
-          conversationId: convId,
-          bodyText: text,
-        })
-      );
+      state.ws.send(JSON.stringify(payload));
       state.ws.send(
         JSON.stringify({
           type: "typing",
@@ -343,13 +487,7 @@
       connectWs(convId);
       setTimeout(function () {
         if (state.ws && state.ws.readyState === 1) {
-          state.ws.send(
-            JSON.stringify({
-              type: "visitor:message",
-              conversationId: convId,
-              bodyText: text,
-            })
-          );
+          state.ws.send(JSON.stringify(payload));
         }
       }, 400);
     }

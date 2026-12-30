@@ -96,6 +96,7 @@ export async function POST(req: NextRequest) {
                     ? agentMap.get(m.senderId) ?? "Support"
                     : null,
                 bodyText: m.bodyText,
+                attachments: m.attachments ?? [],
                 createdAt: m.createdAt.toISOString(),
               })),
           },
