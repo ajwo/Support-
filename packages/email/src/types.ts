@@ -9,6 +9,7 @@ export interface OutboundAttachment {
 export interface OutboundEmailInput {
   from: string;
   to: string[];
+  cc?: string[];
   replyTo?: string;
   subject: string;
   text: string;

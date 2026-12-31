@@ -4,6 +4,7 @@ import { db, websites, contacts, conversations, messages } from "@support/db";
 import { getEmailTransport } from "@support/email";
 import { getCurrentUser } from "@/lib/auth";
 import { realtimeHub } from "@/lib/realtime";
+import { sanitizeRichHtml } from "@/lib/sanitize";
 
 export async function POST(req: NextRequest) {
   try {
@@ -15,23 +16,66 @@ export async function POST(req: NextRequest) {
     const body = (await req.json()) as {
       websiteId?: string;
       toEmail?: string;
+      cc?: string | string[];
       customerName?: string;
       subject?: string;
       bodyText?: string;
+      bodyHtml?: string;
+      attachments?: Array<{
+        id: string;
+        filename: string;
+        contentType: string;
+        size: number;
+        url: string;
+      }>;
     };
 
     const websiteId = body.websiteId?.trim();
     const toEmail = body.toEmail?.trim().toLowerCase();
     const customerName = body.customerName?.trim() || null;
     const subject = body.subject?.trim();
-    const bodyText = body.bodyText?.trim();
+
+    const rawCc = Array.isArray(body.cc)
+      ? body.cc
+      : typeof body.cc === "string"
+      ? body.cc.split(/[,;]/)
+      : [];
+    const ccList = Array.from(
+      new Set(
+        rawCc
+          .map((e) => e.trim().toLowerCase())
+          .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))
+      )
+    );
+
+    const safeAttachments = Array.isArray(body.attachments)
+      ? body.attachments
+          .slice(0, 5)
+          .filter(
+            (a) =>
+              a &&
+              typeof a.filename === "string" &&
+              typeof a.url === "string" &&
+              a.url.startsWith("data:")
+          )
+      : [];
+
+    const bodyText =
+      body.bodyText?.trim() ||
+      (safeAttachments.length > 0
+        ? `Sent attachment: ${safeAttachments.map((a) => a.filename).join(", ")}`
+        : "");
 
     if (!websiteId || !toEmail || !subject || !bodyText) {
       return NextResponse.json(
-        { error: "websiteId, toEmail, subject, and bodyText are required" },
+        { error: "websiteId, toEmail, subject, and message are required" },
         { status: 400 }
       );
     }
+
+    const sanitizedHtml = body.bodyHtml?.trim()
+      ? sanitizeRichHtml(body.bodyHtml)
+      : null;
 
     const [website] = await db
       .select()
@@ -98,13 +142,35 @@ export async function POST(req: NextRequest) {
 
       const signatureText =
         currentUser.signature?.trim() || `— ${senderName}, ${website.name}`;
+      const escapedSigHtml = signatureText
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/\n/g, "<br />");
+
+      const emailAttachments = safeAttachments
+        .map((att) => {
+          const commaIdx = att.url.indexOf(",");
+          if (commaIdx === -1) return null;
+          return {
+            filename: att.filename,
+            contentBase64: att.url.slice(commaIdx + 1),
+            contentType: att.contentType,
+          };
+        })
+        .filter((a): a is NonNullable<typeof a> => Boolean(a));
 
       const sendResult = await transport.send({
         from: fromAddress,
         to: [toEmail],
+        cc: ccList.length > 0 ? ccList : undefined,
         replyTo: replyToAddress,
         subject: fullSubject,
         text: `${bodyText}\n\n${signatureText}`,
+        html: sanitizedHtml
+          ? `${sanitizedHtml}<p style="margin-top:16px;color:#64748b;font-size:13px;">${escapedSigHtml}</p>`
+          : undefined,
+        attachments: emailAttachments.length > 0 ? emailAttachments : undefined,
       });
       emailMessageId = sendResult.rfcMessageId || sendResult.providerMessageId || null;
     } catch (err) {
@@ -120,9 +186,10 @@ export async function POST(req: NextRequest) {
         senderType: "agent",
         senderId: currentUser.id,
         bodyText,
+        bodyHtml: sanitizedHtml,
         isInternalNote: false,
         emailMessageId,
-        attachments: [],
+        attachments: safeAttachments,
       })
       .returning();
 
@@ -164,6 +231,8 @@ export async function POST(req: NextRequest) {
           senderType: "agent" as const,
           senderName,
           bodyText: createdMsg.bodyText,
+          bodyHtml: createdMsg.bodyHtml,
+          attachments: createdMsg.attachments,
           isInternalNote: false,
           createdAt: createdMsg.createdAt.toISOString(),
         },

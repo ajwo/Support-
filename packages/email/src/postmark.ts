@@ -41,6 +41,7 @@ export class PostmarkTransport implements EmailTransport {
       body: JSON.stringify({
         From: input.from,
         To: input.to.join(", "),
+        ...(input.cc && input.cc.length > 0 ? { Cc: input.cc.join(", ") } : {}),
         ReplyTo: input.replyTo,
         Subject: input.subject,
         TextBody: input.text,

@@ -389,9 +389,23 @@ export function UnifiedInbox({
   const [composeOpen, setComposeOpen] = useState(false);
   const [composeWebsiteId, setComposeWebsiteId] = useState(websites[0]?.id ?? "");
   const [composeTo, setComposeTo] = useState("");
+  const [composeCc, setComposeCc] = useState("");
   const [composeName, setComposeName] = useState("");
   const [composeSubject, setComposeSubject] = useState("");
   const [composeBody, setComposeBody] = useState("");
+  const [composeBodyHtml, setComposeBodyHtml] = useState("");
+  const [composeAttachments, setComposeAttachments] = useState<InboxAttachment[]>([]);
+  const [composeAttachError, setComposeAttachError] = useState<string | null>(null);
+  const [composeSlashMenuOpen, setComposeSlashMenuOpen] = useState(false);
+  const [composeSlashQuery, setComposeSlashQuery] = useState("");
+  const [composeExpanded, setComposeExpanded] = useState(false);
+  const [composeActiveFormats, setComposeActiveFormats] = useState({
+    bold: false,
+    italic: false,
+    underline: false,
+  });
+  const composeEditorRef = useRef<HTMLDivElement | null>(null);
+  const composeFileInputRef = useRef<HTMLInputElement | null>(null);
   const [composing, setComposing] = useState(false);
   const [composeError, setComposeError] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -546,6 +560,102 @@ export function UnifiedInbox({
     syncEditorState();
   }
 
+  function updateComposeActiveFormats() {
+    try {
+      setComposeActiveFormats({
+        bold: document.queryCommandState("bold"),
+        italic: document.queryCommandState("italic"),
+        underline: document.queryCommandState("underline"),
+      });
+    } catch {
+      // ignore
+    }
+  }
+
+  function syncComposeEditorState() {
+    const el = composeEditorRef.current;
+    if (!el) return;
+    const text = el.innerText ?? "";
+    const html = el.innerHTML ?? "";
+    setComposeBody(text);
+    setComposeBodyHtml(text.trim() ? html : "");
+    updateComposeActiveFormats();
+
+    const slashMatch = text.match(/(?:^|\s)\/([a-zA-Z0-9_-]*)$/);
+    if (slashMatch) {
+      setComposeSlashQuery(slashMatch[1].toLowerCase());
+      setComposeSlashMenuOpen(true);
+    } else {
+      setComposeSlashMenuOpen(false);
+    }
+  }
+
+  function applyComposeFormat(command: string, value?: string) {
+    const el = composeEditorRef.current;
+    if (!el) return;
+    el.focus();
+    if (command === "createLink") {
+      const url = window.prompt("Enter link URL (https://...):");
+      if (!url) return;
+      const safeUrl = /^https?:\/\//i.test(url.trim()) ? url.trim() : `https://${url.trim()}`;
+      document.execCommand("createLink", false, safeUrl);
+    } else {
+      document.execCommand(command, false, value);
+    }
+    syncComposeEditorState();
+  }
+
+  function insertComposeMacro(macro: InboxCannedResponse) {
+    const el = composeEditorRef.current;
+    if (!el) return;
+    const firstName = composeName.trim().split(/\s+/)[0] || "there";
+    const resolved = macro.content.replace(/\{\{\s*name\s*\}\}/gi, firstName);
+    const currentText = el.innerText ?? "";
+    if (/(?:^|\s)\/[a-zA-Z0-9_-]*$/.test(currentText)) {
+      el.innerText = currentText.replace(/\/[a-zA-Z0-9_-]*$/, resolved);
+    } else {
+      el.innerText = currentText ? `${currentText.trimEnd()} ${resolved}` : resolved;
+    }
+    setComposeSlashMenuOpen(false);
+    el.focus();
+    syncComposeEditorState();
+  }
+
+  async function handleComposeFilesSelected(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0) return;
+    setComposeAttachError(null);
+    const maxBytes = 5 * 1024 * 1024;
+    const remaining = 5 - composeAttachments.length;
+    if (remaining <= 0) {
+      setComposeAttachError("Maximum 5 attachments per email.");
+      return;
+    }
+    const files = Array.from(fileList).slice(0, remaining);
+    const added: InboxAttachment[] = [];
+    for (const file of files) {
+      if (file.size > maxBytes) {
+        setComposeAttachError(`"${file.name}" exceeds the 5 MB limit.`);
+        continue;
+      }
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ""));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+      added.push({
+        id: `catt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        filename: file.name,
+        contentType: file.type || "application/octet-stream",
+        size: file.size,
+        url: dataUrl,
+      });
+    }
+    if (added.length > 0) {
+      setComposeAttachments((prev) => [...prev, ...added].slice(0, 5));
+    }
+  }
+
   async function handleCreateMacro(e: React.FormEvent) {
     e.preventDefault();
     if (!newMacroShortcut.trim() || !newMacroTitle.trim() || !newMacroContent.trim()) return;
@@ -648,7 +758,8 @@ export function UnifiedInbox({
 
   async function handleComposeEmail(e: React.FormEvent) {
     e.preventDefault();
-    if (!composeWebsiteId || !composeTo.trim() || !composeSubject.trim() || !composeBody.trim()) {
+    const hasMessage = composeBody.trim().length > 0 || composeAttachments.length > 0;
+    if (!composeWebsiteId || !composeTo.trim() || !composeSubject.trim() || !hasMessage) {
       setComposeError("Please fill in website, recipient email, subject, and message.");
       return;
     }
@@ -656,8 +767,18 @@ export function UnifiedInbox({
       setComposeError("Please enter a valid recipient email address.");
       return;
     }
+    const ccEmails = composeCc
+      .split(/[,;]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const invalidCc = ccEmails.find((addr) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr));
+    if (invalidCc) {
+      setComposeError(`Invalid CC email address: ${invalidCc}`);
+      return;
+    }
     setComposing(true);
     setComposeError(null);
+    const cleanHtml = composeBodyHtml.trim() ? sanitizeRichHtml(composeBodyHtml) : null;
     try {
       const res = await fetch("/api/conversations/email", {
         method: "POST",
@@ -665,9 +786,14 @@ export function UnifiedInbox({
         body: JSON.stringify({
           websiteId: composeWebsiteId,
           toEmail: composeTo.trim(),
+          cc: ccEmails.length > 0 ? ccEmails : undefined,
           customerName: composeName.trim() || undefined,
           subject: composeSubject.trim(),
-          bodyText: composeBody.trim(),
+          bodyText:
+            composeBody.trim() ||
+            `Sent attachment: ${composeAttachments.map((a) => a.filename).join(", ")}`,
+          bodyHtml: cleanHtml ?? undefined,
+          attachments: composeAttachments.length > 0 ? composeAttachments : undefined,
         }),
       });
       const data = await res.json();
@@ -685,9 +811,17 @@ export function UnifiedInbox({
       }
       setComposeOpen(false);
       setComposeTo("");
+      setComposeCc("");
       setComposeName("");
       setComposeSubject("");
       setComposeBody("");
+      setComposeBodyHtml("");
+      setComposeAttachments([]);
+      setComposeAttachError(null);
+      setComposeSlashMenuOpen(false);
+      if (composeEditorRef.current) {
+        composeEditorRef.current.innerHTML = "";
+      }
     } catch {
       setComposeError("Network error while sending email");
     } finally {
@@ -3477,7 +3611,7 @@ export function UnifiedInbox({
 
       {composeOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-800 dark:bg-slate-900">
+          <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-800 dark:bg-slate-900">
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Mail className="h-4 w-4 text-blue-600" />
@@ -3592,32 +3726,304 @@ export function UnifiedInbox({
                 </div>
               </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
-                  Subject
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={composeSubject}
-                  onChange={(e) => setComposeSubject(e.target.value)}
-                  placeholder="Regarding your order..."
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                    CC (optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={composeCc}
+                    onChange={(e) => setComposeCc(e.target.value)}
+                    placeholder="colleague@example.com, other@example.com"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Subject
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={composeSubject}
+                    onChange={(e) => setComposeSubject(e.target.value)}
+                    placeholder="Regarding your order..."
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  />
+                </div>
               </div>
 
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Message
                 </label>
-                <textarea
-                  rows={5}
-                  required
-                  value={composeBody}
-                  onChange={(e) => setComposeBody(e.target.value)}
-                  placeholder="Write your email message..."
-                  className="w-full resize-y rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-800 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                <input
+                  ref={composeFileInputRef}
+                  type="file"
+                  multiple
+                  accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip"
+                  className="hidden"
+                  onChange={(e) => {
+                    void handleComposeFilesSelected(e.target.files);
+                    e.target.value = "";
+                  }}
                 />
+                <div className="flex flex-col rounded-lg border border-slate-200 bg-white focus-within:border-blue-500 dark:border-slate-700 dark:bg-slate-800">
+                  {/* Toolbar */}
+                  <div className="flex flex-wrap items-center justify-between gap-1 border-b border-slate-100 bg-slate-50/80 px-2 py-1 rounded-t-lg dark:border-slate-700/80 dark:bg-slate-900/50">
+                    <div className="flex flex-wrap items-center gap-0.5">
+                      <button
+                        type="button"
+                        title="Bold (Ctrl+B)"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          applyComposeFormat("bold");
+                          updateComposeActiveFormats();
+                        }}
+                        className={`rounded p-1 transition ${
+                          composeActiveFormats.bold
+                            ? "bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300"
+                            : "text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
+                        }`}
+                      >
+                        <Bold className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Italic (Ctrl+I)"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          applyComposeFormat("italic");
+                          updateComposeActiveFormats();
+                        }}
+                        className={`rounded p-1 transition ${
+                          composeActiveFormats.italic
+                            ? "bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300"
+                            : "text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
+                        }`}
+                      >
+                        <Italic className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Underline (Ctrl+U)"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          applyComposeFormat("underline");
+                          updateComposeActiveFormats();
+                        }}
+                        className={`rounded p-1 transition ${
+                          composeActiveFormats.underline
+                            ? "bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300"
+                            : "text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
+                        }`}
+                      >
+                        <Underline className="h-3.5 w-3.5" />
+                      </button>
+                      <span className="mx-1 h-3.5 w-px bg-slate-200 dark:bg-slate-700" />
+                      <button
+                        type="button"
+                        title="Bulleted list"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          applyComposeFormat("insertUnorderedList");
+                        }}
+                        className="rounded p-1 text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
+                      >
+                        <List className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Numbered list"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          applyComposeFormat("insertOrderedList");
+                        }}
+                        className="rounded p-1 text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
+                      >
+                        <ListOrdered className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Insert link"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          applyComposeFormat("createLink");
+                        }}
+                        className="rounded p-1 text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
+                      >
+                        <Link2 className="h-3.5 w-3.5" />
+                      </button>
+                      <span className="mx-1 h-3.5 w-px bg-slate-200 dark:bg-slate-700" />
+                      <button
+                        type="button"
+                        title="Attach file or image (max 5 MB)"
+                        onClick={() => composeFileInputRef.current?.click()}
+                        className="rounded p-1 text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
+                      >
+                        <Paperclip className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Canned responses (type /)"
+                        onClick={() => {
+                          setComposeSlashMenuOpen((o) => !o);
+                          setComposeSlashQuery("");
+                        }}
+                        className={`inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-medium transition ${
+                          composeSlashMenuOpen
+                            ? "bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300"
+                            : "text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
+                        }`}
+                      >
+                        <Zap className="h-3 w-3" />
+                        <span className="hidden sm:inline">Macros</span>
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setComposeExpanded((prev) => !prev)}
+                      title={composeExpanded ? "Contract message box" : "Expand message box"}
+                      aria-label={composeExpanded ? "Contract message box" : "Expand message box"}
+                      className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-medium text-slate-500 hover:bg-white hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white"
+                    >
+                      {composeExpanded ? (
+                        <Minimize2 className="h-3.5 w-3.5" />
+                      ) : (
+                        <Maximize2 className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </div>
+
+                  {composeAttachments.length > 0 && (
+                    <div className="flex flex-wrap gap-2 border-b border-slate-100 px-2.5 py-2 dark:border-slate-700/70">
+                      {composeAttachments.map((att) => (
+                        <div
+                          key={att.id}
+                          className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                        >
+                          {att.contentType.startsWith("image/") ? (
+                            <img
+                              src={att.url}
+                              alt={att.filename}
+                              className="h-5 w-5 rounded object-cover"
+                            />
+                          ) : (
+                            <FileText className="h-3.5 w-3.5 text-slate-400" />
+                          )}
+                          <span className="max-w-[140px] truncate">{att.filename}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setComposeAttachments((prev) =>
+                                prev.filter((item) => item.id !== att.id)
+                              )
+                            }
+                            className="rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-100"
+                            aria-label={`Remove ${att.filename}`}
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {composeAttachError && (
+                    <div className="border-b border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+                      {composeAttachError}
+                    </div>
+                  )}
+
+                  <div className="relative">
+                    {composeSlashMenuOpen && (
+                      <div className="absolute left-2 top-1 z-50 w-80 max-w-full rounded-lg border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-800">
+                        <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-slate-100 pb-1.5 dark:border-slate-700">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            Canned Responses
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setComposeSlashMenuOpen(false)}
+                            className="rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        <div className="max-h-48 space-y-1 overflow-y-auto">
+                          {cannedResponses
+                            .filter(
+                              (m) =>
+                                !composeSlashQuery ||
+                                m.shortcut.toLowerCase().includes(composeSlashQuery) ||
+                                m.title.toLowerCase().includes(composeSlashQuery)
+                            )
+                            .map((macro) => (
+                              <button
+                                key={macro.id}
+                                type="button"
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  insertComposeMacro(macro);
+                                }}
+                                className="flex w-full flex-col rounded-md px-2 py-1.5 text-left transition hover:bg-blue-50 dark:hover:bg-slate-700/70"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                                    {macro.title}
+                                  </span>
+                                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-mono text-slate-500 dark:bg-slate-700 dark:text-slate-300">
+                                    /{macro.shortcut}
+                                  </span>
+                                </div>
+                                <span className="mt-0.5 line-clamp-1 text-[11px] text-slate-500 dark:text-slate-400">
+                                  {macro.content}
+                                </span>
+                              </button>
+                            ))}
+                          {cannedResponses.length === 0 && (
+                            <p className="py-3 text-center text-[11px] text-slate-400">
+                              No macros configured yet.
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {!composeBody.trim() && (
+                      <span className="pointer-events-none absolute left-3 top-2.5 text-xs text-slate-400 dark:text-slate-500">
+                        Write your email message... (type / for macros)
+                      </span>
+                    )}
+                    <div
+                      ref={composeEditorRef}
+                      contentEditable
+                      role="textbox"
+                      aria-multiline="true"
+                      onInput={syncComposeEditorState}
+                      onKeyUp={updateComposeActiveFormats}
+                      onMouseUp={updateComposeActiveFormats}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape" && composeSlashMenuOpen) {
+                          e.preventDefault();
+                          setComposeSlashMenuOpen(false);
+                        }
+                      }}
+                      className={`w-full overflow-y-auto p-3 text-sm text-slate-800 outline-none transition-[min-height] duration-150 dark:text-slate-100 [&_*]:!bg-transparent [&_*]:!text-inherit [&_a]:!text-blue-600 [&_a]:underline dark:[&_a]:!text-blue-400 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5 ${
+                        composeExpanded
+                          ? "min-h-[340px] max-h-[60vh]"
+                          : "min-h-[220px] max-h-[45vh]"
+                      }`}
+                    />
+                  </div>
+                </div>
+                {currentUser?.signature && (
+                  <p className="mt-1.5 truncate text-[11px] text-slate-400 dark:text-slate-500">
+                    Signature appended: {currentUser.signature.split("\n")[0]}
+                  </p>
+                )}
               </div>
 
               {composeError && (
@@ -3636,7 +4042,10 @@ export function UnifiedInbox({
                 </button>
                 <button
                   type="submit"
-                  disabled={composing}
+                  disabled={
+                    composing ||
+                    (!composeBody.trim() && composeAttachments.length === 0)
+                  }
                   className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
                 >
                   <Send className="h-3.5 w-3.5" />

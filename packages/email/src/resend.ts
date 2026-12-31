@@ -52,6 +52,7 @@ export class ResendTransport implements EmailTransport {
     const { data, error } = await this.getClient().emails.send({
       from: input.from,
       to: input.to,
+      cc: input.cc && input.cc.length > 0 ? input.cc : undefined,
       replyTo: input.replyTo,
       subject: input.subject,
       text: input.text,
