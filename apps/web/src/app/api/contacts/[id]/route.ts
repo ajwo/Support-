@@ -62,3 +62,28 @@ export async function PATCH(
     return NextResponse.json({ error: "Failed to update contact" }, { status: 500 });
   }
 }
+
+export async function DELETE(
+  _req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await context.params;
+    const { conversations } = await import("@support/db");
+
+    await db.delete(conversations).where(eq(conversations.contactId, id));
+    const [deleted] = await db
+      .delete(contacts)
+      .where(eq(contacts.id, id))
+      .returning({ id: contacts.id });
+
+    if (!deleted) {
+      return NextResponse.json({ error: "Contact not found" }, { status: 404 });
+    }
+
+    return NextResponse.json({ ok: true, id: deleted.id });
+  } catch (error) {
+    console.error("DELETE /api/contacts/[id] error:", error);
+    return NextResponse.json({ error: "Failed to delete contact" }, { status: 500 });
+  }
+}

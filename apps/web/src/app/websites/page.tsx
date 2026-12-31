@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
-import { db, cannedResponses, conversationTags, knowledgeArticles, tags, users, websites } from "@support/db";
-import { asc, count, eq } from "drizzle-orm";
+import { db, cannedResponses, contacts, conversations, conversationTags, knowledgeArticles, tags, users, websites } from "@support/db";
+import { asc, count, desc, eq } from "drizzle-orm";
 import { getCurrentUser } from "@/lib/auth";
 import { isGeminiConfigured } from "@/lib/ai";
 import { WebsitesManager } from "@/components/WebsitesManager";
@@ -63,6 +63,20 @@ export default async function WebsitesPage() {
     .from(knowledgeArticles)
     .orderBy(asc(knowledgeArticles.title));
 
+  const blockedRows = await db
+    .select({
+      id: contacts.id,
+      name: contacts.name,
+      email: contacts.email,
+      lastSeenAt: contacts.lastSeenAt,
+      conversationCount: count(conversations.id),
+    })
+    .from(contacts)
+    .leftJoin(conversations, eq(contacts.id, conversations.contactId))
+    .where(eq(contacts.isBlocked, true))
+    .groupBy(contacts.id)
+    .orderBy(desc(contacts.lastSeenAt));
+
   const userRows =
     currentUser.role === "admin"
       ? await db
@@ -90,6 +104,13 @@ export default async function WebsitesPage() {
       }))}
       initialMacros={macroRows}
       initialKnowledge={knowledgeRows}
+      initialBlockedContacts={blockedRows.map((c) => ({
+        id: c.id,
+        name: c.name,
+        email: c.email,
+        lastSeenAt: c.lastSeenAt.toISOString(),
+        conversationCount: Number(c.conversationCount),
+      }))}
       initialUsers={userRows}
       currentUser={currentUser}
       geminiConfigured={isGeminiConfigured()}
