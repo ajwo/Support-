@@ -235,6 +235,10 @@ export function UnifiedInbox({
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
+  const [liveVisitorCounts, setLiveVisitorCounts] = useState<Record<string, number>>({});
+  const [liveVisitorTotal, setLiveVisitorTotal] = useState(0);
+  const [liveMenuOpen, setLiveMenuOpen] = useState(false);
+  const liveMenuRef = useRef<HTMLDivElement | null>(null);
   const [isDarkTheme, setIsDarkTheme] = useState(false);
   const [signOutModalOpen, setSignOutModalOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -1043,6 +1047,13 @@ export function UnifiedInbox({
                   : c
               )
             );
+          } else if (data.type === "presence:counts") {
+            const d = data as unknown as {
+              counts?: Record<string, number>;
+              total?: number;
+            };
+            setLiveVisitorCounts(d.counts ?? {});
+            setLiveVisitorTotal(typeof d.total === "number" ? d.total : 0);
           } else if (data.type === "contact:updated") {
             const d = data as unknown as {
               contactId: string;
@@ -1116,7 +1127,7 @@ export function UnifiedInbox({
   }
 
   useEffect(() => {
-    if (!websiteMenuOpen && !userMenuOpen) return;
+    if (!websiteMenuOpen && !userMenuOpen && !liveMenuOpen) return;
     function onMouseDown(e: MouseEvent) {
       if (websiteMenuRef.current && !websiteMenuRef.current.contains(e.target as Node)) {
         setWebsiteMenuOpen(false);
@@ -1124,10 +1135,13 @@ export function UnifiedInbox({
       if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
         setUserMenuOpen(false);
       }
+      if (liveMenuRef.current && !liveMenuRef.current.contains(e.target as Node)) {
+        setLiveMenuOpen(false);
+      }
     }
     window.addEventListener("mousedown", onMouseDown);
     return () => window.removeEventListener("mousedown", onMouseDown);
-  }, [websiteMenuOpen, userMenuOpen]);
+  }, [websiteMenuOpen, userMenuOpen, liveMenuOpen]);
 
   function toggleWebsiteFilter(siteId: string) {
     setSelectedWebsiteIds((prev) =>
@@ -1765,6 +1779,77 @@ export function UnifiedInbox({
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
+          {websites.length > 0 && (
+            <div ref={liveMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setLiveMenuOpen((o) => !o)}
+                title="Live visitors across websites"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              >
+                <span className="relative flex h-2 w-2">
+                  {liveVisitorTotal > 0 && (
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                  )}
+                  <span
+                    className={`relative inline-flex h-2 w-2 rounded-full ${
+                      liveVisitorTotal > 0
+                        ? "bg-emerald-500"
+                        : "bg-slate-300 dark:bg-slate-600"
+                    }`}
+                  />
+                </span>
+                <span className="tabular-nums font-semibold">{liveVisitorTotal}</span>
+                <span className="hidden sm:inline text-slate-500 dark:text-slate-400">
+                  Live
+                </span>
+              </button>
+
+              {liveMenuOpen && (
+                <div className="absolute right-0 z-40 mt-1.5 w-64 rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-800">
+                  <div className="mb-1.5 flex items-center justify-between border-b border-slate-100 px-2 pb-1.5 dark:border-slate-700">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Live Visitors Now
+                    </span>
+                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                      {liveVisitorTotal} total
+                    </span>
+                  </div>
+                  <div className="space-y-1">
+                    {websites.map((w) => {
+                      const count = liveVisitorCounts[w.id] ?? 0;
+                      return (
+                        <div
+                          key={w.id}
+                          className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs"
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span
+                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: w.labelColor || "#475569" }}
+                            />
+                            <span className="truncate font-medium text-slate-800 dark:text-slate-100">
+                              {w.name}
+                            </span>
+                          </div>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+                              count > 0
+                                ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                : "bg-slate-100 text-slate-500 dark:bg-slate-700/70 dark:text-slate-400"
+                            }`}
+                          >
+                            {count}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {websites.length > 0 && (
             <button
               type="button"

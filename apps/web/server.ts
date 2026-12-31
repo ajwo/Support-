@@ -275,12 +275,16 @@ async function main() {
     }
   });
 
+  const siteKeyToIdCache = new Map<string, string>();
+
   wss.on("connection", (ws: WebSocket) => {
     ws.on("message", async (raw) => {
       try {
         const msg = JSON.parse(raw.toString()) as {
           type: string;
           conversationId?: string;
+          siteKey?: string;
+          visitorId?: string;
           senderType?: "contact" | "agent";
           bodyText?: string;
           attachments?: Array<{
@@ -299,6 +303,31 @@ async function main() {
         if (msg.type === "agent:subscribe") {
           realtimeHub.addAgent(ws);
           ws.send(JSON.stringify({ type: "subscribed", role: "agent" }));
+          ws.send(
+            JSON.stringify({
+              type: "presence:counts",
+              ...realtimeHub.getPresenceSnapshot(),
+            })
+          );
+          return;
+        }
+
+        if (msg.type === "visitor:presence" && msg.siteKey && msg.visitorId) {
+          let websiteId = siteKeyToIdCache.get(msg.siteKey);
+          if (!websiteId) {
+            const [site] = await db
+              .select({ id: websites.id })
+              .from(websites)
+              .where(eq(websites.siteKey, msg.siteKey))
+              .limit(1);
+            if (site) {
+              websiteId = site.id;
+              siteKeyToIdCache.set(msg.siteKey, websiteId);
+            }
+          }
+          if (websiteId) {
+            realtimeHub.registerVisitorPresence(websiteId, msg.visitorId, ws);
+          }
           return;
         }
 

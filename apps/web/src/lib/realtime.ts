@@ -56,18 +56,100 @@ export type RealtimeEvent =
       isBlocked?: boolean;
       countryCode?: string | null;
       notes?: string | null;
+    }
+  | {
+      type: "presence:counts";
+      counts: Record<string, number>;
+      total: number;
     };
 
 class RealtimeHub {
   private agents = new Set<WebSocket>();
   private conversationRooms = new Map<string, Set<WebSocket>>();
+  private sitePresence = new Map<string, Map<string, Set<WebSocket>>>();
+  private socketPresence = new Map<WebSocket, { websiteId: string; visitorId: string }>();
+  private presenceBroadcastTimer: NodeJS.Timeout | null = null;
 
   addAgent(ws: WebSocket) {
     this.agents.add(ws);
   }
 
+  registerVisitorPresence(websiteId: string, visitorId: string, ws: WebSocket) {
+    const prev = this.socketPresence.get(ws);
+    if (prev && prev.websiteId === websiteId && prev.visitorId === visitorId) {
+      return;
+    }
+    if (prev) {
+      this.unregisterVisitorPresence(ws);
+    }
+
+    let visitors = this.sitePresence.get(websiteId);
+    if (!visitors) {
+      visitors = new Map<string, Set<WebSocket>>();
+      this.sitePresence.set(websiteId, visitors);
+    }
+    let sockets = visitors.get(visitorId);
+    if (!sockets) {
+      sockets = new Set<WebSocket>();
+      visitors.set(visitorId, sockets);
+    }
+    sockets.add(ws);
+    this.socketPresence.set(ws, { websiteId, visitorId });
+    this.schedulePresenceBroadcast();
+  }
+
+  private unregisterVisitorPresence(ws: WebSocket): boolean {
+    const entry = this.socketPresence.get(ws);
+    if (!entry) return false;
+    this.socketPresence.delete(ws);
+
+    const visitors = this.sitePresence.get(entry.websiteId);
+    if (visitors) {
+      const sockets = visitors.get(entry.visitorId);
+      if (sockets) {
+        sockets.delete(ws);
+        if (sockets.size === 0) {
+          visitors.delete(entry.visitorId);
+        }
+      }
+      if (visitors.size === 0) {
+        this.sitePresence.delete(entry.websiteId);
+      }
+    }
+    return true;
+  }
+
+  getPresenceSnapshot(): { counts: Record<string, number>; total: number } {
+    const counts: Record<string, number> = {};
+    let total = 0;
+    for (const [websiteId, visitors] of this.sitePresence.entries()) {
+      const count = visitors.size;
+      if (count > 0) {
+        counts[websiteId] = count;
+        total += count;
+      }
+    }
+    return { counts, total };
+  }
+
+  private schedulePresenceBroadcast() {
+    if (this.presenceBroadcastTimer) return;
+    this.presenceBroadcastTimer = setTimeout(() => {
+      this.presenceBroadcastTimer = null;
+      const snapshot = this.getPresenceSnapshot();
+      this.broadcastToAgents({
+        type: "presence:counts",
+        counts: snapshot.counts,
+        total: snapshot.total,
+      });
+    }, 300);
+  }
+
   removeSocket(ws: WebSocket): string[] {
     this.agents.delete(ws);
+    if (this.unregisterVisitorPresence(ws)) {
+      this.schedulePresenceBroadcast();
+    }
     const vacatedConvIds: string[] = [];
     for (const [convId, clients] of this.conversationRooms.entries()) {
       if (clients.delete(ws)) {

@@ -23,6 +23,18 @@
   var wsUrl = wsProtocol + "//" + scriptUrl.host + "/ws";
   var storageKey = "supportdesk_conv_" + siteKey;
   var profileKey = "supportdesk_profile_" + siteKey;
+  var visitorKey = "supportdesk_visitor_" + siteKey;
+
+  var visitorId = null;
+  try {
+    visitorId = localStorage.getItem(visitorKey);
+    if (!visitorId) {
+      visitorId = "v-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 9);
+      localStorage.setItem(visitorKey, visitorId);
+    }
+  } catch (e) {
+    visitorId = "v-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 9);
+  }
 
   var savedProfile = null;
   try {
@@ -421,12 +433,30 @@
   }
 
   function connectWs(convId) {
-    if (state.ws && state.ws.readyState === 1) return;
+    var targetConvId = convId || state.conversationId;
+    if (state.ws && state.ws.readyState === 1) {
+      if (targetConvId) {
+        state.ws.send(JSON.stringify({ type: "visitor:subscribe", conversationId: targetConvId }));
+      }
+      return;
+    }
+    if (state.ws && state.ws.readyState === 0) return;
+
     var ws = new WebSocket(wsUrl);
     state.ws = ws;
 
     ws.onopen = function () {
-      ws.send(JSON.stringify({ type: "visitor:subscribe", conversationId: convId }));
+      ws.send(
+        JSON.stringify({
+          type: "visitor:presence",
+          siteKey: siteKey,
+          visitorId: visitorId,
+        })
+      );
+      var activeConvId = convId || state.conversationId;
+      if (activeConvId) {
+        ws.send(JSON.stringify({ type: "visitor:subscribe", conversationId: activeConvId }));
+      }
     };
 
     ws.onmessage = function (ev) {
@@ -453,13 +483,9 @@
 
     ws.onclose = function () {
       state.ws = null;
-      if (state.conversationId) {
-        setTimeout(function () {
-          if (state.conversationId) {
-            connectWs(state.conversationId);
-          }
-        }, 3000);
-      }
+      setTimeout(function () {
+        connectWs(state.conversationId);
+      }, state.conversationId ? 3000 : 5000);
     };
   }
 
@@ -540,17 +566,10 @@
         state.config = data.website;
       }
       render();
-      if (
-        state.conversationId &&
-        (!state.config.widgetTheme || state.config.widgetTheme.enabled !== false)
-      ) {
-        connectWs(state.conversationId);
-      }
+      connectWs(state.conversationId);
     })
     .catch(function () {
       render();
-      if (state.conversationId) {
-        connectWs(state.conversationId);
-      }
+      connectWs(state.conversationId);
     });
 })();
