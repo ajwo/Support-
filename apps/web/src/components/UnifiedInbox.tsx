@@ -1806,7 +1806,7 @@ export function UnifiedInbox({
               </button>
 
               {liveMenuOpen && (
-                <div className="absolute right-0 z-40 mt-1.5 w-64 rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-800">
+                <div className="fixed left-3 right-3 top-14 z-40 mt-1 rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-800 sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-1.5 sm:w-64">
                   <div className="mb-1.5 flex items-center justify-between border-b border-slate-100 px-2 pb-1.5 dark:border-slate-700">
                     <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       Live Visitors Now
