@@ -122,12 +122,32 @@ export async function POST(req: NextRequest) {
     }
 
     const toSet = new Set(inbound.toEmails.map((e) => e.toLowerCase()));
-    const matchedWebsite =
-      allWebsites.find(
-        (w) =>
-          (w.inboundEmail && toSet.has(w.inboundEmail.toLowerCase())) ||
-          toSet.has(w.supportEmail.toLowerCase())
-      ) ?? allWebsites[0];
+    const toDomains = new Set(
+      inbound.toEmails
+        .map((e) => e.split("@")[1]?.toLowerCase())
+        .filter((d): d is string => Boolean(d))
+    );
+    const matchedByExact = allWebsites.find(
+      (w) =>
+        (w.inboundEmail && toSet.has(w.inboundEmail.toLowerCase())) ||
+        toSet.has(w.supportEmail.toLowerCase())
+    );
+    const matchedByDomain =
+      matchedByExact ??
+      allWebsites.find((w) => {
+        const siteDomain = w.domain.replace(/^www\./i, "").toLowerCase();
+        const supportDomain = w.supportEmail.split("@")[1]?.toLowerCase();
+        return toDomains.has(siteDomain) || (supportDomain ? toDomains.has(supportDomain) : false);
+      });
+    if (!matchedByDomain) {
+      console.warn(
+        "[Resend Webhook] No website matched recipients:",
+        inbound.toEmails,
+        "falling back to",
+        allWebsites[0]?.name
+      );
+    }
+    const matchedWebsite = matchedByDomain ?? allWebsites[0];
 
     const normalizedFrom = inbound.fromEmail.toLowerCase();
     const now = new Date();

@@ -92,13 +92,33 @@ export class ResendTransport implements EmailTransport {
     const fromName = match?.[1]?.trim().replace(/^"|"$/g, "") || undefined;
     const fromEmail = (match?.[2] ?? String(raw.from ?? fromRaw)).trim().toLowerCase();
 
-    const toRawList = Array.isArray(raw.to) ? raw.to.map(String) : [String(raw.to ?? "")];
-    const toEmails = toRawList
-      .map((entry) => {
-        const m = entry.match(/<([^<>]+@[^<>]+)>/);
-        return (m?.[1] ?? entry).trim().toLowerCase();
-      })
-      .filter(Boolean);
+    const rawRecipients: string[] = [];
+    const pushRaw = (val: unknown) => {
+      if (Array.isArray(val)) {
+        for (const item of val) pushRaw(item);
+      } else if (typeof val === "string" && val.trim()) {
+        for (const part of val.split(",")) {
+          if (part.trim()) rawRecipients.push(part.trim());
+        }
+      }
+    };
+    pushRaw(raw.to);
+    pushRaw(raw.cc);
+    pushRaw(headersObj["to"]);
+    pushRaw(headersObj["delivered-to"]);
+    pushRaw(headersObj["x-original-to"]);
+    pushRaw(headersObj["x-forwarded-to"]);
+
+    const toEmails = Array.from(
+      new Set(
+        rawRecipients
+          .map((entry) => {
+            const m = entry.match(/<([^<>]+@[^<>]+)>/);
+            return (m?.[1] ?? entry).trim().toLowerCase();
+          })
+          .filter((e) => e.includes("@"))
+      )
+    );
 
     const referencesRaw = headersObj["references"] ?? "";
 
