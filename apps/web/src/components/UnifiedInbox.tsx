@@ -3906,7 +3906,16 @@ export function UnifiedInbox({
                                           )}
                                           <div className="flex shrink-0 items-center gap-1.5 text-[10px] text-slate-400">
                                             {ec.liveDate && (
-                                              <span>{ec.liveDate.slice(0, 10)}</span>
+                                              <span>
+                                                {(() => {
+                                                  const m = ec.liveDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
+                                                  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+                                                  const d = new Date(ec.liveDate);
+                                                  return Number.isNaN(d.getTime())
+                                                    ? ec.liveDate.slice(0, 10)
+                                                    : d.toLocaleDateString("en-GB");
+                                                })()}
+                                              </span>
                                             )}
                                             <button
                                               type="button"
