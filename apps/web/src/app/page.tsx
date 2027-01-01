@@ -168,6 +168,7 @@ export default async function HomePage() {
         supportEmail: s.supportEmail,
         labelName: s.labelName,
         labelColor: s.labelColor,
+        orderConfig: s.orderConfig,
       }));
 
       const dbConvs = await db.query.conversations.findMany({
@@ -198,6 +199,7 @@ export default async function HomePage() {
           supportEmail: c.website.supportEmail,
           labelName: c.website.labelName,
           labelColor: c.website.labelColor,
+          orderConfig: c.website.orderConfig,
         },
         contact: {
           id: c.contact.id,
@@ -208,6 +210,7 @@ export default async function HomePage() {
           hasWarning: c.contact.hasWarning,
           isBlocked: c.contact.isBlocked,
           notes: c.contact.notes,
+          customAttributes: c.contact.customAttributes ?? undefined,
         },
         assignedAgent: c.assignedAgent
           ? { id: c.assignedAgent.id, name: c.assignedAgent.name }

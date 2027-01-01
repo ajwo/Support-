@@ -61,7 +61,12 @@ function getBigQueryClient(): BigQuery | null {
 export function resolveBigQueryDataset(website?: {
   name?: string | null;
   domain?: string | null;
+  orderConfig?: { dataset?: string | null } | null;
 }): string {
+  const configuredDataset = website?.orderConfig?.dataset?.trim();
+  if (configuredDataset && /^[a-zA-Z0-9_]+$/.test(configuredDataset)) {
+    return configuredDataset;
+  }
   const haystack = `${website?.name ?? ""} ${website?.domain ?? ""}`.toLowerCase();
   if (haystack.includes("eco2greetings")) {
     return "aws_eco2greetings";

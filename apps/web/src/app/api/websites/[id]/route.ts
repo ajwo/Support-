@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db, websites, type AiWebsiteConfig, type WidgetTheme } from "@support/db";
+import {
+  db,
+  websites,
+  type AiWebsiteConfig,
+  type BigQueryOrderConfig,
+  type WidgetTheme,
+} from "@support/db";
 import { eq } from "drizzle-orm";
 import { sanitizeRichHtml } from "@/lib/sanitize";
 
@@ -18,6 +24,7 @@ export async function PATCH(
       labelColor?: string;
       autoResponderEnabled?: boolean;
       autoResponderMessage?: string | null;
+      orderConfig?: Partial<BigQueryOrderConfig>;
       widgetTheme?: Partial<WidgetTheme>;
       aiConfig?: Partial<AiWebsiteConfig>;
     };
@@ -39,6 +46,11 @@ export async function PATCH(
     const mergedAiConfig: AiWebsiteConfig = {
       ...existing.aiConfig,
       ...(body.aiConfig ?? {}),
+    };
+
+    const mergedOrderConfig: BigQueryOrderConfig = {
+      ...(existing.orderConfig ?? { enabled: false }),
+      ...(body.orderConfig ?? {}),
     };
 
     const nextLabelName =
@@ -74,6 +86,7 @@ export async function PATCH(
         labelColor: body.labelColor?.trim() || existing.labelColor,
         autoResponderEnabled: nextAutoResponderEnabled,
         autoResponderMessage: nextAutoResponderMessage,
+        orderConfig: mergedOrderConfig,
         widgetTheme: mergedTheme,
         aiConfig: mergedAiConfig,
         updatedAt: new Date(),

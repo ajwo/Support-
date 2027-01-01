@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS "websites" (
   "email_provider_override" text,
   "auto_responder_enabled" boolean DEFAULT false NOT NULL,
   "auto_responder_message" text,
+  "order_config" jsonb DEFAULT '{"enabled":false}'::jsonb NOT NULL,
   "widget_theme" jsonb DEFAULT '{"primaryColor":"#2563eb","accentColor":"#1d4ed8","position":"bottom-right","greeting":"Hi there! How can we help you today?","offlineMessage":"We''re currently offline. Leave your email and we''ll reply shortly."}'::jsonb NOT NULL,
   "ai_config" jsonb DEFAULT '{"enabled":true,"personaName":"Support Assistant","systemInstructions":"Be helpful, concise, and escalate to a human agent if unsure.","maxTurnsBeforeHandoff":5,"autoReplyEmail":false}'::jsonb NOT NULL,
   "created_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -54,6 +55,7 @@ ALTER TABLE "websites" ADD COLUMN IF NOT EXISTS "label_name" text;
 ALTER TABLE "websites" ADD COLUMN IF NOT EXISTS "label_color" text DEFAULT '#475569' NOT NULL;
 ALTER TABLE "websites" ADD COLUMN IF NOT EXISTS "auto_responder_enabled" boolean DEFAULT false NOT NULL;
 ALTER TABLE "websites" ADD COLUMN IF NOT EXISTS "auto_responder_message" text;
+ALTER TABLE "websites" ADD COLUMN IF NOT EXISTS "order_config" jsonb DEFAULT '{"enabled":false}'::jsonb NOT NULL;
 
 CREATE TABLE IF NOT EXISTS "users" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,

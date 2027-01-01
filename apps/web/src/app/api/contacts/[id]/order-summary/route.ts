@@ -51,14 +51,33 @@ export async function POST(
       });
     }
 
-    let site: { name: string; domain: string } | undefined;
+    let site:
+      | {
+          name: string;
+          domain: string;
+          orderConfig: { enabled?: boolean; dataset?: string } | null;
+        }
+      | undefined;
     if (body.websiteId) {
       const [foundSite] = await db
-        .select({ name: websites.name, domain: websites.domain })
+        .select({
+          name: websites.name,
+          domain: websites.domain,
+          orderConfig: websites.orderConfig,
+        })
         .from(websites)
         .where(eq(websites.id, body.websiteId))
         .limit(1);
       if (foundSite) site = foundSite;
+    }
+
+    if (site && site.orderConfig?.enabled === false) {
+      return NextResponse.json({
+        configured: isBigQueryConfigured(),
+        enabled: false,
+        summary: null,
+        cached: false,
+      });
     }
 
     const dataset = resolveBigQueryDataset(site);

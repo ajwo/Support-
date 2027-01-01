@@ -58,6 +58,13 @@ export interface AiConfig {
   autoReplyEmail: boolean;
 }
 
+export interface BigQueryOrderConfig {
+  enabled: boolean;
+  dataset?: string;
+  customerAdminUrlTemplate?: string;
+  ecardAdminUrlTemplate?: string;
+}
+
 export interface WebsiteRow {
   id: string;
   name: string;
@@ -69,6 +76,7 @@ export interface WebsiteRow {
   labelColor: string;
   autoResponderEnabled?: boolean;
   autoResponderMessage?: string | null;
+  orderConfig?: BigQueryOrderConfig;
   widgetTheme: WidgetThemeConfig;
   aiConfig?: AiConfig;
 }
@@ -250,6 +258,12 @@ export function WebsitesManager({
     DEFAULT_AUTO_RESPONDER_HTML
   );
   const autoResponderEditorRef = useRef<HTMLDivElement | null>(null);
+  const [draftOrderConfig, setDraftOrderConfig] = useState<BigQueryOrderConfig>({
+    enabled: false,
+    dataset: "",
+    customerAdminUrlTemplate: "",
+    ecardAdminUrlTemplate: "",
+  });
   const [savingTheme, setSavingTheme] = useState(false);
   const [savedThemeId, setSavedThemeId] = useState<string | null>(null);
 
@@ -616,6 +630,12 @@ export function WebsitesManager({
     const initialAutoMsg =
       site.autoResponderMessage?.trim() || DEFAULT_AUTO_RESPONDER_HTML;
     setDraftAutoResponderMessage(initialAutoMsg);
+    setDraftOrderConfig({
+      enabled: Boolean(site.orderConfig?.enabled),
+      dataset: site.orderConfig?.dataset ?? "",
+      customerAdminUrlTemplate: site.orderConfig?.customerAdminUrlTemplate ?? "",
+      ecardAdminUrlTemplate: site.orderConfig?.ecardAdminUrlTemplate ?? "",
+    });
     requestAnimationFrame(() => {
       if (autoResponderEditorRef.current) {
         autoResponderEditorRef.current.innerHTML = initialAutoMsg;
@@ -678,6 +698,14 @@ export function WebsitesManager({
           labelColor: draftLabelColor,
           autoResponderEnabled: draftAutoResponderEnabled,
           autoResponderMessage: latestHtml.trim() || null,
+          orderConfig: {
+            enabled: draftOrderConfig.enabled,
+            dataset: draftOrderConfig.dataset?.trim() || undefined,
+            customerAdminUrlTemplate:
+              draftOrderConfig.customerAdminUrlTemplate?.trim() || undefined,
+            ecardAdminUrlTemplate:
+              draftOrderConfig.ecardAdminUrlTemplate?.trim() || undefined,
+          },
           widgetTheme: draftTheme,
         }),
       });
@@ -1610,6 +1638,98 @@ export function WebsitesManager({
                             ))}
                           </div>
                         </div>
+                      </div>
+
+                      <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-3.5 dark:border-slate-700 dark:bg-slate-900">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-start gap-2">
+                            <ExternalLink className="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
+                            <div>
+                              <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                                Order History &amp; Admin Links (BigQuery)
+                              </p>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                Enable BigQuery customer lookup and optional links to your external admin panel for this site.
+                              </p>
+                            </div>
+                          </div>
+                          <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                            <input
+                              type="checkbox"
+                              checked={draftOrderConfig.enabled}
+                              onChange={(e) =>
+                                setDraftOrderConfig({
+                                  ...draftOrderConfig,
+                                  enabled: e.target.checked,
+                                })
+                              }
+                              className="h-4 w-4 rounded border-slate-300 accent-blue-600"
+                            />
+                            <span>{draftOrderConfig.enabled ? "On" : "Off"}</span>
+                          </label>
+                        </div>
+
+                        {draftOrderConfig.enabled && (
+                          <div className="space-y-2.5 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+                            <div>
+                              <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                                BigQuery Dataset (optional)
+                              </label>
+                              <input
+                                type="text"
+                                value={draftOrderConfig.dataset ?? ""}
+                                onChange={(e) =>
+                                  setDraftOrderConfig({
+                                    ...draftOrderConfig,
+                                    dataset: e.target.value,
+                                  })
+                                }
+                                placeholder="e.g. aws_ecardshack or aws_eco2greetings (auto-detected if blank)"
+                                className="mt-1 w-full rounded-md border border-slate-200 bg-slate-50/50 px-3 py-1.5 text-xs font-mono outline-none focus:border-blue-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-100"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                                Customer Admin URL Template
+                              </label>
+                              <input
+                                type="url"
+                                value={draftOrderConfig.customerAdminUrlTemplate ?? ""}
+                                onChange={(e) =>
+                                  setDraftOrderConfig({
+                                    ...draftOrderConfig,
+                                    customerAdminUrlTemplate: e.target.value,
+                                  })
+                                }
+                                placeholder="https://admin.ecardshack.com/admin/users/edit/{{user_id}}"
+                                className="mt-1 w-full rounded-md border border-slate-200 bg-slate-50/50 px-3 py-1.5 text-xs font-mono outline-none focus:border-blue-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-100"
+                              />
+                              <p className="mt-0.5 text-[10px] text-slate-400">
+                                Use <code className="rounded bg-slate-100 px-1 dark:bg-slate-800">{"{{user_id}}"}</code> for the customer&apos;s BigQuery user ID.
+                              </p>
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                                eCard Admin URL Template
+                              </label>
+                              <input
+                                type="url"
+                                value={draftOrderConfig.ecardAdminUrlTemplate ?? ""}
+                                onChange={(e) =>
+                                  setDraftOrderConfig({
+                                    ...draftOrderConfig,
+                                    ecardAdminUrlTemplate: e.target.value,
+                                  })
+                                }
+                                placeholder="https://admin.ecardshack.com/admin/user_ecard/update/{{ecard_id}}/{{user_id}}"
+                                className="mt-1 w-full rounded-md border border-slate-200 bg-slate-50/50 px-3 py-1.5 text-xs font-mono outline-none focus:border-blue-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-100"
+                              />
+                              <p className="mt-0.5 text-[10px] text-slate-400">
+                                Use <code className="rounded bg-slate-100 px-1 dark:bg-slate-800">{"{{ecard_id}}"}</code> and <code className="rounded bg-slate-100 px-1 dark:bg-slate-800">{"{{user_id}}"}</code>.
+                              </p>
+                            </div>
+                          </div>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-2">

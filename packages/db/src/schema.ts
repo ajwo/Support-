@@ -64,6 +64,13 @@ export interface AiWebsiteConfig {
   autoReplyEmail: boolean;
 }
 
+export interface BigQueryOrderConfig {
+  enabled: boolean;
+  dataset?: string;
+  customerAdminUrlTemplate?: string;
+  ecardAdminUrlTemplate?: string;
+}
+
 export interface MessageAttachment {
   id: string;
   filename: string;
@@ -86,6 +93,10 @@ export const websites = pgTable("websites", {
   emailProviderOverride: text("email_provider_override"), // null | 'resend' | 'postmark'
   autoResponderEnabled: boolean("auto_responder_enabled").notNull().default(false),
   autoResponderMessage: text("auto_responder_message"),
+  orderConfig: jsonb("order_config")
+    .$type<BigQueryOrderConfig>()
+    .notNull()
+    .default({ enabled: false }),
   widgetTheme: jsonb("widget_theme")
     .$type<WidgetTheme>()
     .notNull()

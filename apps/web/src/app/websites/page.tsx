@@ -25,6 +25,7 @@ export default async function WebsitesPage() {
       labelColor: websites.labelColor,
       autoResponderEnabled: websites.autoResponderEnabled,
       autoResponderMessage: websites.autoResponderMessage,
+      orderConfig: websites.orderConfig,
       widgetTheme: websites.widgetTheme,
       aiConfig: websites.aiConfig,
     })

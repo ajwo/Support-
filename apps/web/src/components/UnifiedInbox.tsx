@@ -18,6 +18,7 @@ import {
   Command,
   Copy,
   Download,
+  ExternalLink,
   Eye,
   FileText,
   Globe,
@@ -75,6 +76,12 @@ export interface InboxWebsite {
   supportEmail: string;
   labelName?: string | null;
   labelColor?: string;
+  orderConfig?: {
+    enabled: boolean;
+    dataset?: string;
+    customerAdminUrlTemplate?: string;
+    ecardAdminUrlTemplate?: string;
+  };
 }
 
 export interface InboxAttachment {
@@ -1688,16 +1695,42 @@ export function UnifiedInbox({
     }
   }
 
+  function buildAdminUrl(
+    template: string | undefined,
+    vars: { userId?: number | null; ecardId?: number | null }
+  ): string | null {
+    const raw = template?.trim();
+    if (!raw || vars.userId == null) return null;
+    if (raw.includes("{{ecard_id}}") && vars.ecardId == null) return null;
+    const url = raw
+      .split("{{user_id}}")
+      .join(String(vars.userId))
+      .split("{{ecard_id}}")
+      .join(vars.ecardId != null ? String(vars.ecardId) : "");
+    return /^https?:\/\//i.test(url) ? url : null;
+  }
+
   useEffect(() => {
-    if (!active || usingDemoData || !active.contact.email) return;
+    if (
+      !active ||
+      usingDemoData ||
+      !active.contact.email ||
+      !active.website.orderConfig?.enabled
+    ) {
+      return;
+    }
     const existing = active.contact.customAttributes?.orderSummary as
       | CustomerOrderSummary
       | undefined;
-    const expectedDataset = `${active.website.name} ${active.website.domain}`
-      .toLowerCase()
-      .includes("eco2greetings")
-      ? "aws_eco2greetings"
-      : "aws_ecardshack";
+    const configuredDataset = active.website.orderConfig?.dataset?.trim();
+    const expectedDataset =
+      configuredDataset && /^[a-zA-Z0-9_]+$/.test(configuredDataset)
+        ? configuredDataset
+        : `${active.website.name} ${active.website.domain}`
+              .toLowerCase()
+              .includes("eco2greetings")
+          ? "aws_eco2greetings"
+          : "aws_ecardshack";
     const isFresh =
       existing &&
       existing.dataset === expectedDataset &&
@@ -1706,7 +1739,13 @@ export function UnifiedInbox({
     if (!isFresh) {
       void fetchOrderSummary(active.contact.id, active.website.id, false);
     }
-  }, [active?.contact.id, active?.contact.email, active?.website.id]);
+  }, [
+    active?.contact.id,
+    active?.contact.email,
+    active?.website.id,
+    active?.website.orderConfig?.enabled,
+    active?.website.orderConfig?.dataset,
+  ]);
 
   async function handleSaveNotes() {
     if (!active || savingNotes) return;
@@ -3685,38 +3724,58 @@ export function UnifiedInbox({
                 </div>
 
                 {/* Order History (BigQuery) */}
-                {active.contact.email && (
+                {active.contact.email && active.website.orderConfig?.enabled && (
                   <div className="border-t border-slate-100 pt-4 dark:border-slate-800">
                     {(() => {
                       const summary = active.contact.customAttributes
                         ?.orderSummary as CustomerOrderSummary | undefined;
+                      const customerAdminUrl = summary?.found
+                        ? buildAdminUrl(
+                            active.website.orderConfig?.customerAdminUrlTemplate,
+                            { userId: summary.bqUserId }
+                          )
+                        : null;
                       return (
                         <>
-                          <div className="flex items-center justify-between">
+                          <div className="flex items-center justify-between gap-2">
                             <p className="flex items-center gap-1 font-semibold uppercase tracking-wider text-slate-400">
                               <ShoppingBag className="h-3 w-3" />
                               Order History
                             </p>
-                            <button
-                              type="button"
-                              disabled={orderSummaryLoading}
-                              onClick={() =>
-                                fetchOrderSummary(
-                                  active.contact.id,
-                                  active.website.id,
-                                  true
-                                )
-                              }
-                              title="Refresh from BigQuery"
-                              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-                            >
-                              <RefreshCw
-                                className={`h-3 w-3 ${
-                                  orderSummaryLoading ? "animate-spin" : ""
-                                }`}
-                              />
-                              Refresh
-                            </button>
+                            <div className="flex items-center gap-1">
+                              {customerAdminUrl && (
+                                <a
+                                  href={customerAdminUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title="Open customer in Admin"
+                                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/50"
+                                >
+                                  Admin
+                                  <ExternalLink className="h-2.5 w-2.5" />
+                                </a>
+                              )}
+                              <button
+                                type="button"
+                                disabled={orderSummaryLoading}
+                                onClick={() =>
+                                  fetchOrderSummary(
+                                    active.contact.id,
+                                    active.website.id,
+                                    true
+                                  )
+                                }
+                                title="Refresh from BigQuery"
+                                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                              >
+                                <RefreshCw
+                                  className={`h-3 w-3 ${
+                                    orderSummaryLoading ? "animate-spin" : ""
+                                  }`}
+                                />
+                                Refresh
+                              </button>
+                            </div>
                           </div>
 
                           {orderSummaryLoading && !summary ? (
@@ -3787,52 +3846,93 @@ export function UnifiedInbox({
                                     Recent eCards
                                   </p>
                                   <div className="space-y-1">
-                                    {summary.recentEcards.map((ec) => (
-                                      <button
-                                        key={ec.ecardId}
-                                        type="button"
-                                        onClick={() => {
-                                          void navigator.clipboard?.writeText(
-                                            String(ec.ecardId)
-                                          );
-                                          setCopiedEcardId(ec.ecardId);
-                                          setTimeout(
-                                            () => setCopiedEcardId(null),
-                                            1500
-                                          );
-                                        }}
-                                        title="Click to copy eCard ID"
-                                        className="flex w-full items-center justify-between gap-2 rounded-md border border-slate-100 bg-slate-50/60 px-2 py-1 text-left hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-800/40 dark:hover:bg-slate-800"
-                                      >
-                                        <div className="min-w-0">
-                                          <div className="flex items-center gap-1.5">
-                                            <span className="font-mono text-[11px] font-semibold text-blue-600 dark:text-blue-400">
-                                              #{ec.ecardId}
-                                            </span>
-                                            {ec.purchased === 1 && (
-                                              <span className="rounded bg-emerald-100 px-1 py-0.2 text-[9px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                                                Paid
-                                              </span>
-                                            )}
-                                          </div>
-                                          {ec.name && (
-                                            <p className="truncate text-[10px] text-slate-500 dark:text-slate-400">
-                                              {ec.name}
-                                            </p>
-                                          )}
-                                        </div>
-                                        <div className="flex shrink-0 items-center gap-1 text-[10px] text-slate-400">
-                                          {ec.liveDate && (
-                                            <span>{ec.liveDate.slice(0, 10)}</span>
-                                          )}
-                                          {copiedEcardId === ec.ecardId ? (
-                                            <Check className="h-3 w-3 text-emerald-500" />
+                                    {summary.recentEcards.map((ec) => {
+                                      const ecardAdminUrl = buildAdminUrl(
+                                        active.website.orderConfig
+                                          ?.ecardAdminUrlTemplate,
+                                        {
+                                          userId: summary.bqUserId,
+                                          ecardId: ec.ecardId,
+                                        }
+                                      );
+                                      return (
+                                        <div
+                                          key={ec.ecardId}
+                                          className="flex items-center justify-between gap-2 rounded-md border border-slate-100 bg-slate-50/60 px-2 py-1 dark:border-slate-800 dark:bg-slate-800/40"
+                                        >
+                                          {ecardAdminUrl ? (
+                                            <a
+                                              href={ecardAdminUrl}
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                              title="Open eCard in Admin"
+                                              className="min-w-0 flex-1 hover:underline"
+                                            >
+                                              <div className="flex items-center gap-1.5">
+                                                <span className="inline-flex items-center gap-0.5 font-mono text-[11px] font-semibold text-blue-600 dark:text-blue-400">
+                                                  #{ec.ecardId}
+                                                  <ExternalLink className="h-2.5 w-2.5" />
+                                                </span>
+                                                {ec.purchased === 1 && (
+                                                  <span className="rounded bg-emerald-100 px-1 py-0.2 text-[9px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                                                    Paid
+                                                  </span>
+                                                )}
+                                              </div>
+                                              {ec.name && (
+                                                <p className="truncate text-[10px] text-slate-500 dark:text-slate-400">
+                                                  {ec.name}
+                                                </p>
+                                              )}
+                                            </a>
                                           ) : (
-                                            <Copy className="h-3 w-3" />
+                                            <div className="min-w-0 flex-1">
+                                              <div className="flex items-center gap-1.5">
+                                                <span className="font-mono text-[11px] font-semibold text-blue-600 dark:text-blue-400">
+                                                  #{ec.ecardId}
+                                                </span>
+                                                {ec.purchased === 1 && (
+                                                  <span className="rounded bg-emerald-100 px-1 py-0.2 text-[9px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                                                    Paid
+                                                  </span>
+                                                )}
+                                              </div>
+                                              {ec.name && (
+                                                <p className="truncate text-[10px] text-slate-500 dark:text-slate-400">
+                                                  {ec.name}
+                                                </p>
+                                              )}
+                                            </div>
                                           )}
+                                          <div className="flex shrink-0 items-center gap-1.5 text-[10px] text-slate-400">
+                                            {ec.liveDate && (
+                                              <span>{ec.liveDate.slice(0, 10)}</span>
+                                            )}
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                void navigator.clipboard?.writeText(
+                                                  String(ec.ecardId)
+                                                );
+                                                setCopiedEcardId(ec.ecardId);
+                                                setTimeout(
+                                                  () => setCopiedEcardId(null),
+                                                  1500
+                                                );
+                                              }}
+                                              title="Copy eCard ID"
+                                              className="rounded p-0.5 hover:bg-slate-200 dark:hover:bg-slate-700"
+                                            >
+                                              {copiedEcardId === ec.ecardId ? (
+                                                <Check className="h-3 w-3 text-emerald-500" />
+                                              ) : (
+                                                <Copy className="h-3 w-3" />
+                                              )}
+                                            </button>
+                                          </div>
                                         </div>
-                                      </button>
-                                    ))}
+                                      );
+                                    })}
                                   </div>
                                 </div>
                               )}
