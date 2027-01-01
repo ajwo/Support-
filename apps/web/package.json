@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@google-cloud/bigquery": "^9.7.2",
     "@support/db": "workspace:*",
     "@support/email": "workspace:*",
     "drizzle-orm": "^0.38.3",

@@ -16,6 +16,7 @@ import {
   ChevronDown,
   Clock,
   Command,
+  Copy,
   Download,
   Eye,
   FileText,
@@ -35,9 +36,11 @@ import {
   Paperclip,
   Pencil,
   Plus,
+  RefreshCw,
   Search,
   Send,
   Settings,
+  ShoppingBag,
   Slash,
   Sparkles,
   Star,
@@ -54,6 +57,7 @@ import {
   Zap,
   ZoomIn,
 } from "lucide-react";
+import type { CustomerOrderSummary } from "@/lib/bigquery";
 import { sanitizeRichHtml } from "@/lib/sanitize";
 import {
   COUNTRIES,
@@ -263,6 +267,9 @@ export function UnifiedInbox({
   const [editingContactName, setEditingContactName] = useState(false);
   const [contactNameDraft, setContactNameDraft] = useState("");
   const [savingContactName, setSavingContactName] = useState(false);
+  const [orderSummaryLoading, setOrderSummaryLoading] = useState(false);
+  const [orderSummaryConfigured, setOrderSummaryConfigured] = useState<boolean | null>(null);
+  const [copiedEcardId, setCopiedEcardId] = useState<number | null>(null);
   const [isInternalNote, setIsInternalNote] = useState(false);
   const [sending, setSending] = useState(false);
   const [aiDrafting, setAiDrafting] = useState(false);
@@ -1636,6 +1643,70 @@ export function UnifiedInbox({
     setNotesDraft(active?.contact.notes ?? "");
     setNotesSaved(false);
   }, [active?.contact.id, active?.contact.notes]);
+
+  async function fetchOrderSummary(
+    contactId: string,
+    websiteId: string,
+    force = false
+  ) {
+    if (usingDemoData) return;
+    setOrderSummaryLoading(true);
+    try {
+      const res = await fetch(`/api/contacts/${contactId}/order-summary`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ websiteId, force }),
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        configured: boolean;
+        summary: CustomerOrderSummary | null;
+      };
+      setOrderSummaryConfigured(data.configured);
+      if (data.summary) {
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.contact.id === contactId
+              ? {
+                  ...c,
+                  contact: {
+                    ...c.contact,
+                    customAttributes: {
+                      ...(c.contact.customAttributes ?? {}),
+                      orderSummary: data.summary,
+                    },
+                  },
+                }
+              : c
+          )
+        );
+      }
+    } catch (err) {
+      console.error("Failed to fetch BigQuery order summary:", err);
+    } finally {
+      setOrderSummaryLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!active || usingDemoData || !active.contact.email) return;
+    const existing = active.contact.customAttributes?.orderSummary as
+      | CustomerOrderSummary
+      | undefined;
+    const expectedDataset = `${active.website.name} ${active.website.domain}`
+      .toLowerCase()
+      .includes("eco2greetings")
+      ? "aws_eco2greetings"
+      : "aws_ecardshack";
+    const isFresh =
+      existing &&
+      existing.dataset === expectedDataset &&
+      existing.syncedAt &&
+      Date.now() - new Date(existing.syncedAt).getTime() < 12 * 60 * 60 * 1000;
+    if (!isFresh) {
+      void fetchOrderSummary(active.contact.id, active.website.id, false);
+    }
+  }, [active?.contact.id, active?.contact.email, active?.website.id]);
 
   async function handleSaveNotes() {
     if (!active || savingNotes) return;
@@ -3612,6 +3683,166 @@ export function UnifiedInbox({
                     })()}
                   </div>
                 </div>
+
+                {/* Order History (BigQuery) */}
+                {active.contact.email && (
+                  <div className="border-t border-slate-100 pt-4 dark:border-slate-800">
+                    {(() => {
+                      const summary = active.contact.customAttributes
+                        ?.orderSummary as CustomerOrderSummary | undefined;
+                      return (
+                        <>
+                          <div className="flex items-center justify-between">
+                            <p className="flex items-center gap-1 font-semibold uppercase tracking-wider text-slate-400">
+                              <ShoppingBag className="h-3 w-3" />
+                              Order History
+                            </p>
+                            <button
+                              type="button"
+                              disabled={orderSummaryLoading}
+                              onClick={() =>
+                                fetchOrderSummary(
+                                  active.contact.id,
+                                  active.website.id,
+                                  true
+                                )
+                              }
+                              title="Refresh from BigQuery"
+                              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                            >
+                              <RefreshCw
+                                className={`h-3 w-3 ${
+                                  orderSummaryLoading ? "animate-spin" : ""
+                                }`}
+                              />
+                              Refresh
+                            </button>
+                          </div>
+
+                          {orderSummaryLoading && !summary ? (
+                            <p className="mt-2 text-[11px] text-slate-400">
+                              Checking BigQuery...
+                            </p>
+                          ) : !summary && orderSummaryConfigured === false ? (
+                            <p className="mt-2 text-[11px] text-slate-400">
+                              Add <code className="rounded bg-slate-100 px-1 py-0.5 text-[10px] dark:bg-slate-800">BIGQUERY_CREDENTIALS_JSON</code> to view BigQuery order data.
+                            </p>
+                          ) : summary && !summary.found ? (
+                            <p className="mt-2 text-[11px] text-slate-400">
+                              No matching customer in BigQuery ({summary.dataset}).
+                            </p>
+                          ) : summary?.found ? (
+                            <div className="mt-2 space-y-2.5">
+                              <div className="grid grid-cols-2 gap-2">
+                                <div className="rounded-lg border border-slate-100 bg-slate-50/80 px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-800/60">
+                                  <p className="text-[10px] text-slate-400">
+                                    Total Spend
+                                  </p>
+                                  <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                                    £{summary.totalSpend.toFixed(2)}
+                                  </p>
+                                </div>
+                                <div className="rounded-lg border border-slate-100 bg-slate-50/80 px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-800/60">
+                                  <p className="text-[10px] text-slate-400">
+                                    Orders
+                                  </p>
+                                  <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                                    {summary.orderCount}
+                                  </p>
+                                </div>
+                                <div className="rounded-lg border border-slate-100 bg-slate-50/80 px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-800/60">
+                                  <p className="text-[10px] text-slate-400">
+                                    First Order
+                                  </p>
+                                  <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                                    {summary.firstOrderYear ?? "—"}
+                                  </p>
+                                </div>
+                                <div className="rounded-lg border border-slate-100 bg-slate-50/80 px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-800/60">
+                                  <p className="text-[10px] text-slate-400">
+                                    Loyalty Bonus
+                                  </p>
+                                  <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                                    {summary.eligibleForLoyaltyBonus ? (
+                                      <span className="text-emerald-600 dark:text-emerald-400">
+                                        Eligible
+                                      </span>
+                                    ) : (
+                                      "No"
+                                    )}
+                                  </p>
+                                </div>
+                              </div>
+
+                              {summary.company && (
+                                <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                                  <span className="text-slate-400">Company: </span>
+                                  {summary.company}
+                                </p>
+                              )}
+
+                              {summary.recentEcards.length > 0 && (
+                                <div>
+                                  <p className="mb-1 text-[10px] font-medium text-slate-400">
+                                    Recent eCards
+                                  </p>
+                                  <div className="space-y-1">
+                                    {summary.recentEcards.map((ec) => (
+                                      <button
+                                        key={ec.ecardId}
+                                        type="button"
+                                        onClick={() => {
+                                          void navigator.clipboard?.writeText(
+                                            String(ec.ecardId)
+                                          );
+                                          setCopiedEcardId(ec.ecardId);
+                                          setTimeout(
+                                            () => setCopiedEcardId(null),
+                                            1500
+                                          );
+                                        }}
+                                        title="Click to copy eCard ID"
+                                        className="flex w-full items-center justify-between gap-2 rounded-md border border-slate-100 bg-slate-50/60 px-2 py-1 text-left hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-800/40 dark:hover:bg-slate-800"
+                                      >
+                                        <div className="min-w-0">
+                                          <div className="flex items-center gap-1.5">
+                                            <span className="font-mono text-[11px] font-semibold text-blue-600 dark:text-blue-400">
+                                              #{ec.ecardId}
+                                            </span>
+                                            {ec.purchased === 1 && (
+                                              <span className="rounded bg-emerald-100 px-1 py-0.2 text-[9px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                                                Paid
+                                              </span>
+                                            )}
+                                          </div>
+                                          {ec.name && (
+                                            <p className="truncate text-[10px] text-slate-500 dark:text-slate-400">
+                                              {ec.name}
+                                            </p>
+                                          )}
+                                        </div>
+                                        <div className="flex shrink-0 items-center gap-1 text-[10px] text-slate-400">
+                                          {ec.liveDate && (
+                                            <span>{ec.liveDate.slice(0, 10)}</span>
+                                          )}
+                                          {copiedEcardId === ec.ecardId ? (
+                                            <Check className="h-3 w-3 text-emerald-500" />
+                                          ) : (
+                                            <Copy className="h-3 w-3" />
+                                          )}
+                                        </div>
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          ) : null}
+                        </>
+                      );
+                    })()}
+                  </div>
+                )}
 
                 {/* Customer Notes */}
                 <div className="border-t border-slate-100 pt-4 dark:border-slate-800">
