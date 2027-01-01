@@ -84,6 +84,8 @@ export const websites = pgTable("websites", {
   labelName: text("label_name"),
   labelColor: text("label_color").notNull().default("#475569"),
   emailProviderOverride: text("email_provider_override"), // null | 'resend' | 'postmark'
+  autoResponderEnabled: boolean("auto_responder_enabled").notNull().default(false),
+  autoResponderMessage: text("auto_responder_message"),
   widgetTheme: jsonb("widget_theme")
     .$type<WidgetTheme>()
     .notNull()

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, websites, type AiWebsiteConfig, type WidgetTheme } from "@support/db";
 import { eq } from "drizzle-orm";
+import { sanitizeRichHtml } from "@/lib/sanitize";
 
 export async function PATCH(
   req: NextRequest,
@@ -15,6 +16,8 @@ export async function PATCH(
       inboundEmail?: string | null;
       labelName?: string | null;
       labelColor?: string;
+      autoResponderEnabled?: boolean;
+      autoResponderMessage?: string | null;
       widgetTheme?: Partial<WidgetTheme>;
       aiConfig?: Partial<AiWebsiteConfig>;
     };
@@ -48,6 +51,18 @@ export async function PATCH(
         ? existing.inboundEmail
         : body.inboundEmail?.trim().toLowerCase() || null;
 
+    const nextAutoResponderEnabled =
+      typeof body.autoResponderEnabled === "boolean"
+        ? body.autoResponderEnabled
+        : existing.autoResponderEnabled;
+
+    const nextAutoResponderMessage =
+      body.autoResponderMessage === undefined
+        ? existing.autoResponderMessage
+        : body.autoResponderMessage?.trim()
+          ? sanitizeRichHtml(body.autoResponderMessage) || null
+          : null;
+
     const [updated] = await db
       .update(websites)
       .set({
@@ -57,6 +72,8 @@ export async function PATCH(
         inboundEmail: nextInboundEmail,
         labelName: nextLabelName,
         labelColor: body.labelColor?.trim() || existing.labelColor,
+        autoResponderEnabled: nextAutoResponderEnabled,
+        autoResponderMessage: nextAutoResponderMessage,
         widgetTheme: mergedTheme,
         aiConfig: mergedAiConfig,
         updatedAt: new Date(),

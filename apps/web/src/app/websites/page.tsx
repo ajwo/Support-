@@ -23,6 +23,8 @@ export default async function WebsitesPage() {
       inboundEmail: websites.inboundEmail,
       labelName: websites.labelName,
       labelColor: websites.labelColor,
+      autoResponderEnabled: websites.autoResponderEnabled,
+      autoResponderMessage: websites.autoResponderMessage,
       widgetTheme: websites.widgetTheme,
       aiConfig: websites.aiConfig,
     })

@@ -2,7 +2,8 @@ import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { eq, inArray } from "drizzle-orm";
 import { db, websites, contacts, conversations, messages } from "@support/db";
-import { ResendTransport } from "@support/email";
+import { getEmailTransport, ResendTransport } from "@support/email";
+import { renderAutoResponderMessage } from "@/lib/auto-responder";
 import { realtimeHub } from "@/lib/realtime";
 
 function verifySvixSignature(
@@ -359,6 +360,82 @@ export async function POST(req: NextRequest) {
         createdAt: createdMsg.createdAt.toISOString(),
       },
     });
+
+    if (
+      isNewConversation &&
+      createdConv &&
+      matchedWebsite.autoResponderEnabled &&
+      normalizedFrom !== matchedWebsite.supportEmail.toLowerCase() &&
+      normalizedFrom !== matchedWebsite.inboundEmail?.toLowerCase() &&
+      !/^(no-?reply|mailer-daemon|postmaster|bounces)/i.test(normalizedFrom)
+    ) {
+      try {
+        const rendered = renderAutoResponderMessage(
+          matchedWebsite.autoResponderMessage,
+          {
+            ticketNumber: createdConv.ticketNumber,
+            customerName: contact.name,
+            websiteName: matchedWebsite.name,
+            supportEmail: matchedWebsite.supportEmail,
+            subject: createdConv.subject,
+          }
+        );
+
+        const transport = getEmailTransport(matchedWebsite.emailProviderOverride);
+        const fromAddress =
+          process.env.EMAIL_FROM_OVERRIDE ||
+          `${matchedWebsite.name} <${matchedWebsite.supportEmail}>`;
+        const replyToAddress =
+          matchedWebsite.inboundEmail || matchedWebsite.supportEmail;
+        const rawSubj = createdConv.subject || "Support Request";
+        const subjWithRe = /^re:/i.test(rawSubj) ? rawSubj : `Re: ${rawSubj}`;
+        const autoSubject = subjWithRe.includes(`[#${createdConv.ticketNumber}]`)
+          ? subjWithRe
+          : `${subjWithRe} [#${createdConv.ticketNumber}]`;
+
+        const sendResult = await transport.send({
+          from: fromAddress,
+          to: [normalizedFrom],
+          replyTo: replyToAddress,
+          subject: autoSubject,
+          text: rendered.text,
+          html: rendered.html,
+          inReplyTo: inbound.messageId ?? undefined,
+          references: inbound.messageId ? [inbound.messageId] : undefined,
+        });
+
+        const [autoMsg] = await db
+          .insert(messages)
+          .values({
+            conversationId,
+            senderType: "system",
+            senderId: null,
+            bodyText: rendered.text,
+            bodyHtml: rendered.html,
+            isInternalNote: false,
+            emailMessageId: sendResult.rfcMessageId ?? null,
+            inReplyTo: inbound.messageId ?? null,
+            attachments: [],
+          })
+          .returning();
+
+        realtimeHub.broadcastToConversation(conversationId, {
+          type: "message:new",
+          conversationId,
+          message: {
+            id: autoMsg.id,
+            senderType: "system",
+            senderName: `${matchedWebsite.name} Auto-Responder`,
+            bodyText: autoMsg.bodyText,
+            bodyHtml: autoMsg.bodyHtml,
+            isInternalNote: false,
+            createdAt: autoMsg.createdAt.toISOString(),
+          },
+        });
+      } catch (autoErr) {
+        console.error("[Resend Webhook] Auto-responder send failed:", autoErr);
+      }
+    }
 
     return NextResponse.json({
       ok: true,
