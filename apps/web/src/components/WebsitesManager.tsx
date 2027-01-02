@@ -804,9 +804,21 @@ export function WebsitesManager({
     return `<script src="${origin}/widget.js" data-site-key="${siteKey}" async></script>`;
   }
 
+  function getContactFormEmbedCode(siteKey: string) {
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "https://your-app.up.railway.app";
+    return `<script src="${origin}/contact-form.js" data-site-key="${siteKey}" async></script>`;
+  }
+
   function handleCopy(id: string, siteKey: string) {
     navigator.clipboard.writeText(getEmbedCode(siteKey));
     setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 2000);
+  }
+
+  function handleCopyForm(id: string, siteKey: string) {
+    navigator.clipboard.writeText(getContactFormEmbedCode(siteKey));
+    setCopiedId(`form:${id}`);
     setTimeout(() => setCopiedId(null), 2000);
   }
 
@@ -1812,27 +1824,62 @@ export function WebsitesManager({
 
                       {/* Embed Code (only shown when toggled) */}
                       {showEmbed && (
-                        <div className="mt-3 flex items-center justify-between gap-2 rounded-lg bg-slate-900 p-3 text-xs text-slate-100 dark:bg-slate-950">
-                          <code className="overflow-x-auto whitespace-nowrap font-mono">
-                            {getEmbedCode(w.siteKey)}
-                          </code>
-                          <button
-                            type="button"
-                            onClick={() => handleCopy(w.id, w.siteKey)}
-                            className="inline-flex shrink-0 items-center gap-1 rounded-md bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-slate-700"
-                          >
-                            {copiedId === w.id ? (
-                              <>
-                                <Check className="h-3 w-3 text-emerald-400" />
-                                Copied
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="h-3 w-3" />
-                                Copy
-                              </>
-                            )}
-                          </button>
+                        <div className="mt-3 space-y-2.5">
+                          <div>
+                            <p className="mb-1 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                              Live Chat Widget (paste before <code className="rounded bg-slate-100 px-1 dark:bg-slate-800">&lt;/body&gt;</code>)
+                            </p>
+                            <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-900 p-3 text-xs text-slate-100 dark:bg-slate-950">
+                              <code className="overflow-x-auto whitespace-nowrap font-mono">
+                                {getEmbedCode(w.siteKey)}
+                              </code>
+                              <button
+                                type="button"
+                                onClick={() => handleCopy(w.id, w.siteKey)}
+                                className="inline-flex shrink-0 items-center gap-1 rounded-md bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-slate-700"
+                              >
+                                {copiedId === w.id ? (
+                                  <>
+                                    <Check className="h-3 w-3 text-emerald-400" />
+                                    Copied
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="h-3 w-3" />
+                                    Copy
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          </div>
+
+                          <div>
+                            <p className="mb-1 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                              Support Contact Form (paste where you want the form to appear)
+                            </p>
+                            <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-900 p-3 text-xs text-slate-100 dark:bg-slate-950">
+                              <code className="overflow-x-auto whitespace-nowrap font-mono">
+                                {getContactFormEmbedCode(w.siteKey)}
+                              </code>
+                              <button
+                                type="button"
+                                onClick={() => handleCopyForm(w.id, w.siteKey)}
+                                className="inline-flex shrink-0 items-center gap-1 rounded-md bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-slate-700"
+                              >
+                                {copiedId === `form:${w.id}` ? (
+                                  <>
+                                    <Check className="h-3 w-3 text-emerald-400" />
+                                    Copied
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="h-3 w-3" />
+                                    Copy
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          </div>
                         </div>
                       )}
                     </div>
