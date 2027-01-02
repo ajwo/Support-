@@ -3390,7 +3390,7 @@ export function UnifiedInbox({
                   <X className="h-4 w-4" />
                 </button>
               </div>
-              <div className="border-b border-slate-100 pb-4 dark:border-slate-800">
+              <div className="relative border-b border-slate-100 pb-4 dark:border-slate-800">
                 <div className="flex items-center gap-2.5">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                     <User className="h-5 w-5" />
@@ -3449,89 +3449,32 @@ export function UnifiedInbox({
                         >
                           <Pencil className="h-3 w-3" />
                         </button>
-                        <div className="relative flex items-center">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setCountryMenuOpen((o) => !o);
-                              setCountrySearch("");
-                            }}
-                            title={
-                              COUNTRIES.find(
-                                (c) => c.code === active.contact.countryCode
-                              )?.name || "Set customer country"
-                            }
-                            aria-label="Set customer country"
-                            className="inline-flex items-center justify-center rounded p-0.5 transition hover:bg-slate-100 dark:hover:bg-slate-800"
-                          >
-                            {active.contact.countryCode &&
-                            /^[A-Za-z]{2}$/.test(active.contact.countryCode) ? (
-                              <CountryFlag code={active.contact.countryCode} />
-                            ) : (
-                              <span
-                                className="inline-flex h-3 w-4 items-center justify-center rounded-[2px] border border-dashed border-slate-300 bg-slate-100 text-[8px] font-bold leading-none text-slate-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400"
-                                title="Country unknown — click to set"
-                              >
-                                ??
-                              </span>
-                            )}
-                          </button>
-
-                          {countryMenuOpen && (
-                            <div className="absolute right-0 top-full z-30 mt-1 w-56 rounded-lg border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-800">
-                              <input
-                                type="text"
-                                autoFocus
-                                value={countrySearch}
-                                onChange={(e) => setCountrySearch(e.target.value)}
-                                placeholder="Search country..."
-                                className="mb-1.5 w-full rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                              />
-                              <div className="max-h-44 overflow-y-auto">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    handleCountryChange("");
-                                    setCountryMenuOpen(false);
-                                  }}
-                                  className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-700"
-                                >
-                                  Unknown / Clear
-                                </button>
-                                {COUNTRIES.filter((c) => {
-                                  const q = countrySearch.trim().toLowerCase();
-                                  if (!q) return true;
-                                  return (
-                                    c.name.toLowerCase().includes(q) ||
-                                    c.code.toLowerCase().includes(q)
-                                  );
-                                }).map((c) => (
-                                  <button
-                                    key={c.code}
-                                    type="button"
-                                    onClick={() => {
-                                      handleCountryChange(c.code);
-                                      setCountryMenuOpen(false);
-                                    }}
-                                    className={`flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-[11px] hover:bg-slate-100 dark:hover:bg-slate-700 ${
-                                      active.contact.countryCode === c.code
-                                        ? "bg-blue-50 font-semibold text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
-                                        : "text-slate-700 dark:text-slate-200"
-                                    }`}
-                                  >
-                                    <span className="flex items-center gap-2 truncate">
-                                      <CountryFlag code={c.code} />
-                                      <span className="truncate">{c.name}</span>
-                                    </span>
-                                    <span className="text-[10px] text-slate-400">
-                                      {c.code}
-                                    </span>
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCountryMenuOpen((o) => !o);
+                            setCountrySearch("");
+                          }}
+                          title={
+                            COUNTRIES.find(
+                              (c) => c.code === active.contact.countryCode
+                            )?.name || "Set customer country"
+                          }
+                          aria-label="Set customer country"
+                          className="inline-flex items-center justify-center rounded p-0.5 transition hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          {active.contact.countryCode &&
+                          /^[A-Za-z]{2}$/.test(active.contact.countryCode) ? (
+                            <CountryFlag code={active.contact.countryCode} />
+                          ) : (
+                            <span
+                              className="inline-flex h-3 w-4 items-center justify-center rounded-[2px] border border-dashed border-slate-300 bg-slate-100 text-[8px] font-bold leading-none text-slate-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400"
+                              title="Country unknown — click to set"
+                            >
+                              ??
+                            </span>
                           )}
-                        </div>
+                        </button>
                       <button
                         type="button"
                         onClick={() => toggleContactFlag("isStarred")}
@@ -3569,6 +3512,61 @@ export function UnifiedInbox({
                     </p>
                   </div>
                 </div>
+
+                {countryMenuOpen && (
+                  <div className="absolute left-0 right-0 top-12 z-30 rounded-lg border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-800">
+                    <input
+                      type="text"
+                      autoFocus
+                      value={countrySearch}
+                      onChange={(e) => setCountrySearch(e.target.value)}
+                      placeholder="Search country..."
+                      className="mb-1.5 w-full rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    />
+                    <div className="max-h-44 overflow-y-auto">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleCountryChange("");
+                          setCountryMenuOpen(false);
+                        }}
+                        className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-700"
+                      >
+                        Unknown / Clear
+                      </button>
+                      {COUNTRIES.filter((c) => {
+                        const q = countrySearch.trim().toLowerCase();
+                        if (!q) return true;
+                        return (
+                          c.name.toLowerCase().includes(q) ||
+                          c.code.toLowerCase().includes(q)
+                        );
+                      }).map((c) => (
+                        <button
+                          key={c.code}
+                          type="button"
+                          onClick={() => {
+                            handleCountryChange(c.code);
+                            setCountryMenuOpen(false);
+                          }}
+                          className={`flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-[11px] hover:bg-slate-100 dark:hover:bg-slate-700 ${
+                            active.contact.countryCode === c.code
+                              ? "bg-blue-50 font-semibold text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
+                              : "text-slate-700 dark:text-slate-200"
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 truncate">
+                            <CountryFlag code={c.code} />
+                            <span className="truncate">{c.name}</span>
+                          </span>
+                          <span className="text-[10px] text-slate-400">
+                            {c.code}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="mt-4 space-y-4 text-xs">
