@@ -60,6 +60,7 @@ import {
 } from "lucide-react";
 import type { CustomerOrderSummary } from "@/lib/bigquery";
 import { sanitizeRichHtml } from "@/lib/sanitize";
+import { formatSignatureForEmail, signatureToPlainText } from "@/lib/signature";
 import {
   COUNTRIES,
   getAvatarColorClass,
@@ -3416,13 +3417,19 @@ export function UnifiedInbox({
                           }`}
                         />
                         <span className="truncate max-w-md">
-                          Signature: {currentUser.signature.split("\n")[0]}
+                          Signature: {signatureToPlainText(currentUser.signature).split("\n")[0]}
                         </span>
                       </button>
                       {sigPreviewOpen && (
-                        <div className="mt-1 whitespace-pre-wrap rounded border border-slate-100 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-500 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-400">
-                          {currentUser.signature}
-                        </div>
+                        <div
+                          className="mt-1 rounded border border-slate-100 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-600 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-300 [&_a]:text-blue-600 [&_a]:underline dark:[&_a]:text-blue-400 [&_ol]:list-decimal [&_ol]:pl-4 [&_p]:mb-1 [&_ul]:list-disc [&_ul]:pl-4"
+                          dangerouslySetInnerHTML={{
+                            __html: formatSignatureForEmail(
+                              currentUser.signature,
+                              ""
+                            ).html,
+                          }}
+                        />
                       )}
                     </div>
                   )}
@@ -4532,7 +4539,7 @@ export function UnifiedInbox({
                 </div>
                 {currentUser?.signature && (
                   <p className="mt-1.5 truncate text-[11px] text-slate-400 dark:text-slate-500">
-                    Signature appended: {currentUser.signature.split("\n")[0]}
+                    Signature appended: {signatureToPlainText(currentUser.signature).split("\n")[0]}
                   </p>
                 )}
               </div>

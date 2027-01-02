@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { db, users } from "@support/db";
 import { asc, eq } from "drizzle-orm";
 import { getCurrentUser, hashPassword } from "@/lib/auth";
+import { sanitizeRichHtml } from "@/lib/sanitize";
+import { signatureToPlainText } from "@/lib/signature";
 
 export async function GET() {
   const currentUser = await getCurrentUser();
@@ -55,7 +57,9 @@ export async function POST(req: NextRequest) {
 
     const name = body.name?.trim();
     const chatName = body.chatName?.trim() || null;
-    const signature = body.signature?.trim() || null;
+    const rawSig = body.signature?.trim() || "";
+    const cleanedSig = rawSig ? sanitizeRichHtml(rawSig) : "";
+    const signature = signatureToPlainText(cleanedSig) ? cleanedSig : null;
     const email = body.email?.trim().toLowerCase();
     const password = body.password ?? "";
     const role = body.role === "admin" ? "admin" : "agent";

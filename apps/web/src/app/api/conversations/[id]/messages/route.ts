@@ -5,6 +5,7 @@ import { getEmailTransport } from "@support/email";
 import { realtimeHub } from "@/lib/realtime";
 import { getCurrentUser } from "@/lib/auth";
 import { sanitizeRichHtml } from "@/lib/sanitize";
+import { formatSignatureForEmail } from "@/lib/signature";
 
 export async function GET(
   _req: NextRequest,
@@ -163,13 +164,10 @@ export async function POST(
                 ? baseSubject
                 : `${baseSubject} [#${conv.ticketNumber}]`;
 
-              const signatureText =
-                currentUser?.signature?.trim() || `— ${senderName}, ${website.name}`;
-              const escapedSigHtml = signatureText
-                .replace(/&/g, "&amp;")
-                .replace(/</g, "&lt;")
-                .replace(/>/g, "&gt;")
-                .replace(/\n/g, "<br />");
+              const sig = formatSignatureForEmail(
+                currentUser?.signature,
+                `— ${senderName}, ${website.name}`
+              );
 
               const emailAttachments = safeAttachments
                 .map((att) => {
@@ -188,9 +186,9 @@ export async function POST(
                 to: [contact.email],
                 replyTo: replyToAddress,
                 subject,
-                text: `${created.bodyText}\n\n${signatureText}`,
+                text: `${created.bodyText}\n\n${sig.text}`,
                 html: sanitizedHtml
-                  ? `${sanitizedHtml}<p style="margin-top:16px;color:#64748b;font-size:13px;">${escapedSigHtml}</p>`
+                  ? `${sanitizedHtml}<div style="margin-top:16px;color:#64748b;font-size:13px;">${sig.html}</div>`
                   : undefined,
                 inReplyTo: prevEmailMsg?.emailMessageId ?? undefined,
                 references: prevEmailMsg?.emailMessageId

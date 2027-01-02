@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { db, users } from "@support/db";
 import { eq } from "drizzle-orm";
 import { getCurrentUser, hashPassword } from "@/lib/auth";
+import { sanitizeRichHtml } from "@/lib/sanitize";
+import { signatureToPlainText } from "@/lib/signature";
 
 export async function PATCH(
   req: NextRequest,
@@ -29,7 +31,11 @@ export async function PATCH(
 
     const updates: Record<string, unknown> = { updatedAt: new Date() };
     if (body.chatName !== undefined) updates.chatName = body.chatName?.trim() || null;
-    if (body.signature !== undefined) updates.signature = body.signature?.trim() || null;
+    if (body.signature !== undefined) {
+      const rawSig = body.signature?.trim() || "";
+      const cleanedSig = rawSig ? sanitizeRichHtml(rawSig) : "";
+      updates.signature = signatureToPlainText(cleanedSig) ? cleanedSig : null;
+    }
     if (currentUser.role === "admin") {
       if (body.name?.trim()) updates.name = body.name.trim();
       if (body.role === "admin" || body.role === "agent") updates.role = body.role;

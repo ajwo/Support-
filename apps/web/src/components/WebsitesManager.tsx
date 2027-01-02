@@ -37,6 +37,7 @@ import {
   AUTO_RESPONDER_VARIABLES,
   DEFAULT_AUTO_RESPONDER_HTML,
 } from "@/lib/auto-responder";
+import { formatSignatureForEmail, signatureToPlainText } from "@/lib/signature";
 
 export interface WidgetThemeConfig {
   enabled?: boolean;
@@ -987,6 +988,29 @@ export function WebsitesManager({
     }
   }
 
+  const newUserSigEditorRef = useRef<HTMLDivElement | null>(null);
+  const editUserSigEditorRef = useRef<HTMLDivElement | null>(null);
+
+  function applySignatureFormat(
+    editor: HTMLDivElement | null,
+    onSync: (html: string) => void,
+    command: string,
+    value?: string
+  ) {
+    if (!editor) return;
+    editor.focus();
+    if (command === "createLink") {
+      const url = window.prompt("Enter link URL (https://... or mailto:...)");
+      if (!url) return;
+      const trimmed = url.trim();
+      if (!/^(https?:\/\/|mailto:)/i.test(trimmed)) return;
+      document.execCommand("createLink", false, trimmed);
+    } else {
+      document.execCommand(command, false, value);
+    }
+    onSync(editor.innerHTML);
+  }
+
   async function handleCreateUser(e: React.FormEvent) {
     e.preventDefault();
     if (!newUserName.trim() || !newUserEmail.trim() || newUserPassword.length < 6 || creatingUser) {
@@ -995,13 +1019,14 @@ export function WebsitesManager({
     setUserError(null);
     setCreatingUser(true);
     try {
+      const rawSig = newUserSigEditorRef.current?.innerHTML ?? newUserSignature;
       const res = await fetch("/api/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: newUserName.trim(),
           chatName: newUserChatName.trim() || null,
-          signature: newUserSignature.trim() || null,
+          signature: rawSig.trim() || null,
           email: newUserEmail.trim(),
           password: newUserPassword,
           role: newUserRole,
@@ -1017,6 +1042,9 @@ export function WebsitesManager({
         setNewUserName("");
         setNewUserChatName("");
         setNewUserSignature("");
+        if (newUserSigEditorRef.current) {
+          newUserSigEditorRef.current.innerHTML = "";
+        }
         setNewUserEmail("");
         setNewUserPassword("");
         setNewUserRole("agent");
@@ -1030,10 +1058,18 @@ export function WebsitesManager({
     setEditingUserId(u.id);
     setEditUserName(u.name);
     setEditUserChatName(u.chatName ?? "");
-    setEditUserSignature(u.signature ?? "");
+    const initialHtml = u.signature?.trim()
+      ? formatSignatureForEmail(u.signature, "").html
+      : "";
+    setEditUserSignature(initialHtml);
     setEditUserRole(u.role);
     setEditUserPassword("");
     setUserError(null);
+    requestAnimationFrame(() => {
+      if (editUserSigEditorRef.current) {
+        editUserSigEditorRef.current.innerHTML = initialHtml;
+      }
+    });
   }
 
   async function handleSaveUser(userId: string) {
@@ -1041,13 +1077,14 @@ export function WebsitesManager({
     setUserError(null);
     setSavingUser(true);
     try {
+      const rawSig = editUserSigEditorRef.current?.innerHTML ?? editUserSignature;
       const res = await fetch(`/api/users/${userId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: editUserName.trim(),
           chatName: editUserChatName.trim() || null,
-          signature: editUserSignature.trim() || null,
+          signature: rawSig.trim() || null,
           role: editUserRole,
           password: editUserPassword || undefined,
         }),
@@ -3311,13 +3348,113 @@ export function WebsitesManager({
                   <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
                     Default Email Signature (optional)
                   </label>
-                  <textarea
-                    rows={2}
-                    value={newUserSignature}
-                    onChange={(e) => setNewUserSignature(e.target.value)}
-                    placeholder="e.g. Best regards, Alex — Support Team"
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                  />
+                  <div className="rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
+                    <div className="flex flex-wrap items-center gap-1 border-b border-slate-100 px-2 py-1 dark:border-slate-700">
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() =>
+                          applySignatureFormat(
+                            newUserSigEditorRef.current,
+                            setNewUserSignature,
+                            "bold"
+                          )
+                        }
+                        title="Bold"
+                        className="rounded p-1 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
+                      >
+                        <Bold className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() =>
+                          applySignatureFormat(
+                            newUserSigEditorRef.current,
+                            setNewUserSignature,
+                            "italic"
+                          )
+                        }
+                        title="Italic"
+                        className="rounded p-1 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
+                      >
+                        <Italic className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() =>
+                          applySignatureFormat(
+                            newUserSigEditorRef.current,
+                            setNewUserSignature,
+                            "underline"
+                          )
+                        }
+                        title="Underline"
+                        className="rounded p-1 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
+                      >
+                        <Underline className="h-3.5 w-3.5" />
+                      </button>
+                      <span className="mx-1 h-3.5 w-px bg-slate-200 dark:bg-slate-700" />
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() =>
+                          applySignatureFormat(
+                            newUserSigEditorRef.current,
+                            setNewUserSignature,
+                            "insertUnorderedList"
+                          )
+                        }
+                        title="Bullet list"
+                        className="rounded p-1 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
+                      >
+                        <List className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() =>
+                          applySignatureFormat(
+                            newUserSigEditorRef.current,
+                            setNewUserSignature,
+                            "insertOrderedList"
+                          )
+                        }
+                        title="Numbered list"
+                        className="rounded p-1 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
+                      >
+                        <ListOrdered className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() =>
+                          applySignatureFormat(
+                            newUserSigEditorRef.current,
+                            setNewUserSignature,
+                            "createLink"
+                          )
+                        }
+                        title="Insert link"
+                        className="rounded p-1 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
+                      >
+                        <Link2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    <div
+                      ref={newUserSigEditorRef}
+                      contentEditable
+                      role="textbox"
+                      aria-multiline="true"
+                      onInput={() => {
+                        if (newUserSigEditorRef.current) {
+                          setNewUserSignature(newUserSigEditorRef.current.innerHTML);
+                        }
+                      }}
+                      className="min-h-[72px] max-h-40 overflow-y-auto px-3 py-2 text-xs leading-relaxed text-slate-800 outline-none dark:text-slate-100 [&_a]:text-blue-600 [&_a]:underline dark:[&_a]:text-blue-400 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-1 [&_ul]:list-disc [&_ul]:pl-5"
+                    />
+                  </div>
                 </div>
                 <div className="mt-3 flex justify-end">
                   <button
@@ -3407,13 +3544,115 @@ export function WebsitesManager({
                             <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
                               Default Email Signature (optional)
                             </label>
-                            <textarea
-                              rows={2}
-                              value={editUserSignature}
-                              onChange={(e) => setEditUserSignature(e.target.value)}
-                              placeholder="Default Email Signature (optional)"
-                              className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                            />
+                            <div className="rounded-md border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
+                              <div className="flex flex-wrap items-center gap-1 border-b border-slate-100 px-2 py-1 dark:border-slate-700">
+                                <button
+                                  type="button"
+                                  onMouseDown={(e) => e.preventDefault()}
+                                  onClick={() =>
+                                    applySignatureFormat(
+                                      editUserSigEditorRef.current,
+                                      setEditUserSignature,
+                                      "bold"
+                                    )
+                                  }
+                                  title="Bold"
+                                  className="rounded p-1 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
+                                >
+                                  <Bold className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onMouseDown={(e) => e.preventDefault()}
+                                  onClick={() =>
+                                    applySignatureFormat(
+                                      editUserSigEditorRef.current,
+                                      setEditUserSignature,
+                                      "italic"
+                                    )
+                                  }
+                                  title="Italic"
+                                  className="rounded p-1 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
+                                >
+                                  <Italic className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onMouseDown={(e) => e.preventDefault()}
+                                  onClick={() =>
+                                    applySignatureFormat(
+                                      editUserSigEditorRef.current,
+                                      setEditUserSignature,
+                                      "underline"
+                                    )
+                                  }
+                                  title="Underline"
+                                  className="rounded p-1 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
+                                >
+                                  <Underline className="h-3.5 w-3.5" />
+                                </button>
+                                <span className="mx-1 h-3.5 w-px bg-slate-200 dark:bg-slate-700" />
+                                <button
+                                  type="button"
+                                  onMouseDown={(e) => e.preventDefault()}
+                                  onClick={() =>
+                                    applySignatureFormat(
+                                      editUserSigEditorRef.current,
+                                      setEditUserSignature,
+                                      "insertUnorderedList"
+                                    )
+                                  }
+                                  title="Bullet list"
+                                  className="rounded p-1 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
+                                >
+                                  <List className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onMouseDown={(e) => e.preventDefault()}
+                                  onClick={() =>
+                                    applySignatureFormat(
+                                      editUserSigEditorRef.current,
+                                      setEditUserSignature,
+                                      "insertOrderedList"
+                                    )
+                                  }
+                                  title="Numbered list"
+                                  className="rounded p-1 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
+                                >
+                                  <ListOrdered className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onMouseDown={(e) => e.preventDefault()}
+                                  onClick={() =>
+                                    applySignatureFormat(
+                                      editUserSigEditorRef.current,
+                                      setEditUserSignature,
+                                      "createLink"
+                                    )
+                                  }
+                                  title="Insert link"
+                                  className="rounded p-1 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
+                                >
+                                  <Link2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                              <div
+                                ref={editUserSigEditorRef}
+                                contentEditable
+                                role="textbox"
+                                aria-multiline="true"
+                                onInput={() => {
+                                  if (editUserSigEditorRef.current) {
+                                    setEditUserSignature(
+                                      editUserSigEditorRef.current.innerHTML
+                                    );
+                                  }
+                                }}
+                                className="min-h-[72px] max-h-40 overflow-y-auto px-2.5 py-2 text-xs leading-relaxed text-slate-800 outline-none dark:text-slate-100 [&_a]:text-blue-600 [&_a]:underline dark:[&_a]:text-blue-400 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-1 [&_ul]:list-disc [&_ul]:pl-5"
+                              />
+                            </div>
                           </div>
                           <div className="flex items-center gap-2">
                             <button
@@ -3469,7 +3708,7 @@ export function WebsitesManager({
                               </p>
                               {u.signature && (
                                 <p className="mt-1 whitespace-pre-line text-[11px] italic text-slate-500 dark:text-slate-400">
-                                  Sig: {u.signature}
+                                  Sig: {signatureToPlainText(u.signature)}
                                 </p>
                               )}
                             </div>

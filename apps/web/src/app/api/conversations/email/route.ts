@@ -5,6 +5,7 @@ import { getEmailTransport } from "@support/email";
 import { getCurrentUser } from "@/lib/auth";
 import { realtimeHub } from "@/lib/realtime";
 import { sanitizeRichHtml } from "@/lib/sanitize";
+import { formatSignatureForEmail } from "@/lib/signature";
 
 export async function POST(req: NextRequest) {
   try {
@@ -140,13 +141,10 @@ export async function POST(req: NextRequest) {
         ? subject
         : `${subject} [#${createdConv.ticketNumber}]`;
 
-      const signatureText =
-        currentUser.signature?.trim() || `— ${senderName}, ${website.name}`;
-      const escapedSigHtml = signatureText
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/\n/g, "<br />");
+      const sig = formatSignatureForEmail(
+        currentUser.signature,
+        `— ${senderName}, ${website.name}`
+      );
 
       const emailAttachments = safeAttachments
         .map((att) => {
@@ -166,9 +164,9 @@ export async function POST(req: NextRequest) {
         cc: ccList.length > 0 ? ccList : undefined,
         replyTo: replyToAddress,
         subject: fullSubject,
-        text: `${bodyText}\n\n${signatureText}`,
+        text: `${bodyText}\n\n${sig.text}`,
         html: sanitizedHtml
-          ? `${sanitizedHtml}<p style="margin-top:16px;color:#64748b;font-size:13px;">${escapedSigHtml}</p>`
+          ? `${sanitizedHtml}<div style="margin-top:16px;color:#64748b;font-size:13px;">${sig.html}</div>`
           : undefined,
         attachments: emailAttachments.length > 0 ? emailAttachments : undefined,
       });
