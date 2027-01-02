@@ -2698,16 +2698,16 @@ export function UnifiedInbox({
                   >
                     <ArrowLeft className="h-4 w-4" />
                   </button>
+                  {active.channel === "email" && active.website.iconUrl && (
+                    <img
+                      src={active.website.iconUrl}
+                      alt={active.website.name}
+                      title={active.website.name}
+                      className="h-9 w-9 shrink-0 rounded-lg object-cover ring-1 ring-slate-200 dark:ring-slate-700"
+                    />
+                  )}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      {active.channel === "email" && active.website.iconUrl && (
-                        <img
-                          src={active.website.iconUrl}
-                          alt={active.website.name}
-                          title={active.website.name}
-                          className="h-5 w-5 shrink-0 rounded object-cover ring-1 ring-slate-200 dark:ring-slate-700"
-                        />
-                      )}
                       <h2 className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
                         {active.channel === "web_chat"
                           ? "Live chat"
