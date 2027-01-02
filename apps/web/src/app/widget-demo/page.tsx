@@ -45,7 +45,17 @@ export default async function WidgetDemoPage({
         </div>
       </div>
 
+      <div className="mx-auto mt-6 max-w-2xl">
+        <div id="emfin-contact-form" />
+      </div>
+
       <Script src="/widget.js" data-site-key={siteKey} strategy="afterInteractive" />
+      <Script
+        src="/contact-form.js"
+        data-site-key={siteKey}
+        data-target="#emfin-contact-form"
+        strategy="afterInteractive"
+      />
     </div>
   );
 }
