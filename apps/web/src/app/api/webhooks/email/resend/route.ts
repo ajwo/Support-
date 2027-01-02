@@ -243,11 +243,7 @@ export async function POST(req: NextRequest) {
         .where(eq(conversations.id, conversationId))
         .limit(1);
 
-      const nextStatus =
-        existingConv &&
-        (existingConv.status === "closed" || existingConv.status === "resolved")
-          ? "open"
-          : existingConv?.status ?? "open";
+      const nextStatus = "open" as const;
 
       await db
         .update(conversations)
@@ -257,6 +253,14 @@ export async function POST(req: NextRequest) {
           updatedAt: now,
         })
         .where(eq(conversations.id, conversationId));
+
+      if (existingConv && existingConv.status !== "open") {
+        realtimeHub.broadcastToConversation(conversationId, {
+          type: "conversation:updated",
+          conversationId,
+          status: "open",
+        });
+      }
     }
 
     const htmlFallback = inbound.htmlBody

@@ -1550,7 +1550,17 @@ export function UnifiedInbox({
           }),
         });
         if (res.ok) {
-          const resData = (await res.json()) as { emailSendError?: string | null };
+          const resData = (await res.json()) as {
+            emailSendError?: string | null;
+            conversationStatus?: InboxConversation["status"];
+          };
+          if (resData.conversationStatus) {
+            const targetId = active.id;
+            const nextSt = resData.conversationStatus;
+            setConversations((prev) =>
+              prev.map((c) => (c.id === targetId ? { ...c, status: nextSt } : c))
+            );
+          }
           if (resData.emailSendError) {
             addToast(`Reply saved, but email failed: ${resData.emailSendError}`, "error");
           }

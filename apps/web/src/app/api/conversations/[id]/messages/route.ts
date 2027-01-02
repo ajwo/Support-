@@ -82,14 +82,29 @@ export async function POST(
       .returning();
 
     const now = new Date();
-    await db
+    const [updatedConv] = await db
       .update(conversations)
       .set({
         lastMessageAt: now,
         updatedAt: now,
         ...(body.isInternalNote ? {} : { aiActive: false }),
       })
-      .where(eq(conversations.id, id));
+      .where(eq(conversations.id, id))
+      .returning();
+
+    let nextStatus = updatedConv?.status;
+    if (!body.isInternalNote && updatedConv?.channel === "email" && updatedConv.status !== "pending") {
+      await db
+        .update(conversations)
+        .set({ status: "pending", updatedAt: now })
+        .where(eq(conversations.id, id));
+      nextStatus = "pending";
+      realtimeHub.broadcastToConversation(id, {
+        type: "conversation:updated",
+        conversationId: id,
+        status: "pending",
+      });
+    }
 
     const event = {
       type: "message:new" as const,
@@ -115,21 +130,16 @@ export async function POST(
 
     // Send outbound email if this is an email ticket or offline web_chat visitor
     let emailSendError: string | null = null;
-    if (!created.isInternalNote) {
+    if (!created.isInternalNote && updatedConv) {
       try {
-        const [conv] = await db
-          .select()
-          .from(conversations)
-          .where(eq(conversations.id, id))
-          .limit(1);
+        const conv = updatedConv;
 
-        if (conv) {
-          if (!conv.firstResponseAt) {
-            await db
-              .update(conversations)
-              .set({ firstResponseAt: now })
-              .where(eq(conversations.id, id));
-          }
+        if (!conv.firstResponseAt) {
+          await db
+            .update(conversations)
+            .set({ firstResponseAt: now })
+            .where(eq(conversations.id, id));
+        }
           const isEmailChannel = conv.channel === "email";
           const isOfflineChat =
             conv.channel === "web_chat" && !realtimeHub.hasActiveVisitor(id);
@@ -207,7 +217,6 @@ export async function POST(
               }
             }
           }
-        }
       } catch (emailErr) {
         console.warn("[Outbound Email Warning] Failed to send email reply:", emailErr);
         emailSendError =
@@ -216,7 +225,11 @@ export async function POST(
     }
 
     return NextResponse.json(
-      { message: { ...created, senderName }, emailSendError },
+      {
+        message: { ...created, senderName },
+        emailSendError,
+        conversationStatus: nextStatus,
+      },
       { status: 201 }
     );
   } catch (error) {
