@@ -9,8 +9,11 @@ export interface RecentEcardSummary {
   uniqueUrl: string | null;
 }
 
+export const BIGQUERY_SUMMARY_VERSION = 2;
+
 export interface CustomerOrderSummary {
   found: boolean;
+  queryVersion?: number;
   dataset: string;
   bqUserId: number | null;
   fullName: string | null;
@@ -202,6 +205,7 @@ export async function fetchCustomerOrderSummary(
   if (!rows || rows.length === 0) {
     return {
       found: false,
+      queryVersion: BIGQUERY_SUMMARY_VERSION,
       dataset: safeDataset,
       bqUserId: null,
       fullName: null,
@@ -233,6 +237,7 @@ export async function fetchCustomerOrderSummary(
 
   return {
     found: true,
+    queryVersion: BIGQUERY_SUMMARY_VERSION,
     dataset: safeDataset,
     bqUserId: row.bq_user_id != null ? Number(row.bq_user_id) : null,
     fullName: row.full_name ? String(row.full_name).trim() || null : null,

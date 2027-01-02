@@ -1806,6 +1806,7 @@ export function UnifiedInbox({
           : "aws_ecardshack";
     const isFresh =
       existing &&
+      existing.queryVersion === 2 &&
       existing.dataset === expectedDataset &&
       existing.syncedAt &&
       Date.now() - new Date(existing.syncedAt).getTime() < 12 * 60 * 60 * 1000;

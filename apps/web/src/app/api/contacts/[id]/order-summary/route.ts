@@ -3,6 +3,7 @@ import { db, contacts, websites } from "@support/db";
 import { eq } from "drizzle-orm";
 import { getCurrentUser } from "@/lib/auth";
 import {
+  BIGQUERY_SUMMARY_VERSION,
   fetchCustomerOrderSummary,
   isBigQueryConfigured,
   resolveBigQueryDataset,
@@ -85,6 +86,7 @@ export async function POST(
     if (
       !body.force &&
       existingSummary &&
+      existingSummary.queryVersion === BIGQUERY_SUMMARY_VERSION &&
       existingSummary.dataset === dataset &&
       existingSummary.syncedAt
     ) {
