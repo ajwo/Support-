@@ -2881,6 +2881,20 @@ export function UnifiedInbox({
                     </span>
                   </button>
                   <select
+                    value={active.assignedAgent?.id ?? ""}
+                    onChange={(e) => handleAssignAgent(e.target.value || null)}
+                    title="Assign ticket to agent"
+                    aria-label="Assigned agent"
+                    className="max-w-[120px] rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  >
+                    <option value="">Unassigned</option>
+                    {agents.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
                     value={active.status === "resolved" ? "closed" : active.status}
                     onChange={(e) =>
                       handleStatusChange(e.target.value as InboxConversation["status"])
@@ -3746,83 +3760,6 @@ export function UnifiedInbox({
               </div>
 
               <div className="mt-4 space-y-4 text-xs">
-                <div>
-                  <p className="font-semibold uppercase tracking-wider text-slate-400">
-                    Ticket Details
-                  </p>
-                  <dl className="mt-2 space-y-2">
-                    <div className="flex justify-between">
-                      <dt className="text-slate-500 dark:text-slate-400">Status</dt>
-                      <dd className="font-medium capitalize text-slate-800 dark:text-slate-200">
-                        {active.status}
-                      </dd>
-                    </div>
-                    <div className="flex justify-between">
-                      <dt className="text-slate-500 dark:text-slate-400">Priority</dt>
-                      <dd className="font-medium capitalize text-slate-800 dark:text-slate-200">
-                        {active.priority}
-                      </dd>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <dt className="text-slate-500 dark:text-slate-400">Indicator</dt>
-                      <dd className="flex items-center gap-1.5">
-                        {(["green", "amber", "red"] as const).map((color) => {
-                          const isSelected = active.ragStatus === color;
-                          const dotClass =
-                            color === "green"
-                              ? "bg-emerald-500"
-                              : color === "amber"
-                                ? "bg-amber-400"
-                                : "bg-red-500";
-                          return (
-                            <button
-                              key={color}
-                              type="button"
-                              onClick={() => handleRagStatusChange(color)}
-                              title={`${color.charAt(0).toUpperCase() + color.slice(1)}${isSelected ? " (click to clear)" : ""}`}
-                              aria-label={`Set indicator ${color}`}
-                              className={`h-3.5 w-3.5 rounded-full transition ${dotClass} ${
-                                isSelected
-                                  ? "scale-110 ring-2 ring-slate-400 ring-offset-1 dark:ring-slate-300 dark:ring-offset-slate-900"
-                                  : "opacity-35 hover:opacity-85"
-                              }`}
-                            />
-                          );
-                        })}
-                        {active.ragStatus && (
-                          <button
-                            type="button"
-                            onClick={() => handleRagStatusChange(null)}
-                            title="Clear indicator"
-                            className="ml-0.5 text-[10px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                          >
-                            Clear
-                          </button>
-                        )}
-                      </dd>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="text-slate-500 dark:text-slate-400">Assigned To</dt>
-                      <dd>
-                        <select
-                          value={active.assignedAgent?.id ?? ""}
-                          onChange={(e) =>
-                            handleAssignAgent(e.target.value || null)
-                          }
-                          className="max-w-[140px] rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-800 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                        >
-                          <option value="">Unassigned</option>
-                          {agents.map((a) => (
-                            <option key={a.id} value={a.id}>
-                              {a.name}
-                            </option>
-                          ))}
-                        </select>
-                      </dd>
-                    </div>
-                  </dl>
-                </div>
-
                 <div>
                   <p className="flex items-center gap-1 font-semibold uppercase tracking-wider text-slate-400">
                     <Tag className="h-3 w-3" />
