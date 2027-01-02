@@ -116,7 +116,51 @@ export async function callGemini({
   throw new Error(lastError);
 }
 
-export async function buildKnowledgeContext(websiteId: string): Promise<string> {
+const STOP_WORDS = new Set([
+  "the", "and", "for", "that", "this", "with", "you", "your", "are", "was",
+  "have", "has", "had", "not", "but", "can", "from", "they", "will", "what",
+  "when", "where", "which", "how", "who", "why", "all", "any", "our", "out",
+  "about", "into", "please", "help", "thanks", "thank", "hello",
+]);
+
+function selectRelevantArticles<T extends { title: string; content: string }>(
+  articles: T[],
+  queryText?: string,
+  limit = 10
+): T[] {
+  if (articles.length <= limit || !queryText?.trim()) {
+    return articles.slice(0, limit);
+  }
+  const terms = Array.from(
+    new Set(
+      queryText
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, " ")
+        .split(/\s+/)
+        .filter((w) => w.length >= 3 && !STOP_WORDS.has(w))
+    )
+  );
+  if (terms.length === 0) return articles.slice(0, limit);
+
+  const scored = articles.map((a, idx) => {
+    const titleLower = a.title.toLowerCase();
+    const contentLower = a.content.toLowerCase();
+    let score = 0;
+    for (const t of terms) {
+      if (titleLower.includes(t)) score += 3;
+      if (contentLower.includes(t)) score += 1;
+    }
+    return { a, score, idx };
+  });
+
+  scored.sort((x, y) => y.score - x.score || x.idx - y.idx);
+  return scored.slice(0, limit).map((s) => s.a);
+}
+
+export async function buildKnowledgeContext(
+  websiteId: string,
+  queryText?: string
+): Promise<string> {
   const [articles, macros] = await Promise.all([
     db
       .select({
@@ -147,13 +191,19 @@ export async function buildKnowledgeContext(websiteId: string): Promise<string> 
       .orderBy(asc(cannedResponses.title)),
   ]);
 
-  const activeArticles = articles.filter((a) => a.isActive);
+  const activeArticles = selectRelevantArticles(
+    articles.filter((a) => a.isActive),
+    queryText,
+    10
+  );
   const sections: string[] = [];
 
   if (activeArticles.length > 0) {
     sections.push(
       "### Company Knowledge Base\n" +
-        activeArticles.map((a) => `- **${a.title}**:\n${a.content}`).join("\n\n")
+        activeArticles
+          .map((a) => `- **${a.title}**:\n${a.content.slice(0, 4000)}`)
+          .join("\n\n")
     );
   }
 
@@ -212,7 +262,11 @@ export async function generateChatAiResponse({
     };
   }
 
-  const kb = await buildKnowledgeContext(websiteId);
+  const customerQuery = history
+    .filter((m) => m.senderType === "contact")
+    .map((m) => m.bodyText)
+    .join(" ");
+  const kb = await buildKnowledgeContext(websiteId, customerQuery);
 
   const systemPrompt = [
     `You are "${aiConfig.personaName || "Support Assistant"}", the live chat AI assistant for ${websiteName} (${websiteDomain}, support email: ${supportEmail}).`,
@@ -384,7 +438,11 @@ export async function generateEmailDraft({
   instruction?: string;
   agentName?: string;
 }): Promise<{ draftText: string; draftHtml: string }> {
-  const kb = await buildKnowledgeContext(websiteId);
+  const customerQuery = `${subject ?? ""} ${history
+    .filter((m) => m.senderType === "contact")
+    .map((m) => m.bodyText)
+    .join(" ")}`;
+  const kb = await buildKnowledgeContext(websiteId, customerQuery);
 
   const systemPrompt = [
     `You are an expert customer support email drafting assistant for ${websiteName} (${websiteDomain}, support email: ${supportEmail}).`,

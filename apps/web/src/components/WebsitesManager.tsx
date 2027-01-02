@@ -417,6 +417,12 @@ export function WebsitesManager({
   const [kbContent, setKbContent] = useState("");
   const [creatingKb, setCreatingKb] = useState(false);
   const [kbError, setKbError] = useState<string | null>(null);
+  const [showImportKb, setShowImportKb] = useState(false);
+  const [importKbWebsiteId, setImportKbWebsiteId] = useState<string>("");
+  const [importKbUrls, setImportKbUrls] = useState("");
+  const [importKbMaxPages, setImportKbMaxPages] = useState(20);
+  const [importingKb, setImportingKb] = useState(false);
+  const [importKbResult, setImportKbResult] = useState<string | null>(null);
   const [editingKbId, setEditingKbId] = useState<string | null>(null);
   const [editKbWebsiteId, setEditKbWebsiteId] = useState<string>("");
   const [editKbTitle, setEditKbTitle] = useState("");
@@ -478,6 +484,56 @@ export function WebsitesManager({
       }
     } finally {
       setCreatingKb(false);
+    }
+  }
+
+  async function handleImportKb(e: React.FormEvent) {
+    e.preventDefault();
+    const urls = importKbUrls
+      .split(/\r?\n/)
+      .map((u) => u.trim())
+      .filter(Boolean);
+    if (urls.length === 0 || importingKb) return;
+    setKbError(null);
+    setImportKbResult(null);
+    setImportingKb(true);
+    try {
+      const res = await fetch("/api/knowledge/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          websiteId: importKbWebsiteId || null,
+          urls,
+          maxPages: importKbMaxPages,
+        }),
+      });
+      const data = (await res.json()) as {
+        imported?: KnowledgeRow[];
+        updated?: KnowledgeRow[];
+        skipped?: Array<{ url: string; reason: string }>;
+        error?: string;
+      };
+      if (!res.ok) {
+        setKbError(data.error ?? "Failed to import website pages");
+      } else {
+        const importedList = data.imported ?? [];
+        const updatedList = data.updated ?? [];
+        const skippedCount = data.skipped?.length ?? 0;
+        setKnowledge((prev) => {
+          const updatedMap = new Map(updatedList.map((a) => [a.id, a]));
+          const next = prev.map((a) => updatedMap.get(a.id) ?? a);
+          return [...next, ...importedList].sort((a, b) =>
+            a.title.localeCompare(b.title)
+          );
+        });
+        setImportKbResult(
+          `Imported ${importedList.length}, updated ${updatedList.length}${
+            skippedCount > 0 ? `, skipped ${skippedCount}` : ""
+          }.`
+        );
+      }
+    } finally {
+      setImportingKb(false);
     }
   }
 
@@ -2504,26 +2560,133 @@ export function WebsitesManager({
                   FAQs, turnaround times, and policies used by Gemini for live chat and email drafts.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() =>
-                  setShowAddForm((prev) => ({ ...prev, ai: !prev.ai }))
-                }
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700"
-              >
-                {showAddForm.ai ? (
-                  <>
-                    <X className="h-3.5 w-3.5" />
-                    Close
-                  </>
-                ) : (
-                  <>
-                    <Plus className="h-3.5 w-3.5" />
-                    Add Article
-                  </>
-                )}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowImportKb((v) => !v);
+                    setImportKbResult(null);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                >
+                  <Globe className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                  {showImportKb ? "Close Import" : "Import from Website"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setShowAddForm((prev) => ({ ...prev, ai: !prev.ai }))
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700"
+                >
+                  {showAddForm.ai ? (
+                    <>
+                      <X className="h-3.5 w-3.5" />
+                      Close
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="h-3.5 w-3.5" />
+                      Add Article
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
+
+            {/* Import Website Pages / Sitemap */}
+            {showImportKb && (
+              <form
+                onSubmit={handleImportKb}
+                className="rounded-xl border border-blue-200 bg-blue-50/40 p-5 shadow-sm dark:border-blue-900/60 dark:bg-blue-950/20"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
+                      Import from Website URL or Sitemap
+                    </h3>
+                    <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-400">
+                      Paste page URLs or a <code className="rounded bg-white/80 px-1 dark:bg-slate-800">sitemap.xml</code> (one per line). Re-importing updates existing articles instead of duplicating them.
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                      Website Scope
+                    </label>
+                    <select
+                      value={importKbWebsiteId}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setImportKbWebsiteId(val);
+                        if (!importKbUrls.trim() && val) {
+                          const site = websites.find((w) => w.id === val);
+                          if (site?.domain) {
+                            setImportKbUrls(`https://${site.domain}/sitemap.xml`);
+                          }
+                        }
+                      }}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    >
+                      <option value="">All Websites (Global)</option>
+                      {websites.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                      Max Pages
+                    </label>
+                    <select
+                      value={importKbMaxPages}
+                      onChange={(e) => setImportKbMaxPages(Number(e.target.value))}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    >
+                      <option value={10}>Up to 10 pages</option>
+                      <option value={20}>Up to 20 pages</option>
+                      <option value={30}>Up to 30 pages</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="mt-3">
+                  <label className="mb-1 block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                    Page URLs or Sitemap XML (one per line)
+                  </label>
+                  <textarea
+                    rows={3}
+                    required
+                    value={importKbUrls}
+                    onChange={(e) => setImportKbUrls(e.target.value)}
+                    placeholder={"https://ecardshack.com/sitemap.xml\nhttps://ecardshack.com/faq"}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-mono outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  />
+                </div>
+                {kbError && (
+                  <p className="mt-2 text-xs text-red-600 dark:text-red-400">
+                    {kbError}
+                  </p>
+                )}
+                {importKbResult && (
+                  <p className="mt-2 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                    {importKbResult}
+                  </p>
+                )}
+                <div className="mt-3 flex items-center gap-2">
+                  <button
+                    type="submit"
+                    disabled={importingKb || !importKbUrls.trim()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    <Globe className="h-3.5 w-3.5" />
+                    {importingKb ? "Importing pages..." : "Import Pages"}
+                  </button>
+                </div>
+              </form>
+            )}
 
             {/* Add Knowledge Article */}
             {showAddForm.ai && (
