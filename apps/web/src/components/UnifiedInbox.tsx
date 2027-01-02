@@ -326,6 +326,79 @@ export function UnifiedInbox({
   const [draggingPane, setDraggingPane] = useState<"left" | "right" | null>(null);
   const [mobileView, setMobileView] = useState<"list" | "thread">("list");
   const [mobileDetailsOpen, setMobileDetailsOpen] = useState(false);
+  const mobileViewRef = useRef(mobileView);
+  const mobileDetailsRef = useRef(mobileDetailsOpen);
+  const pushedThreadHistoryRef = useRef(false);
+  const pushedDetailsHistoryRef = useRef(false);
+
+  useEffect(() => {
+    mobileViewRef.current = mobileView;
+  }, [mobileView]);
+
+  useEffect(() => {
+    mobileDetailsRef.current = mobileDetailsOpen;
+  }, [mobileDetailsOpen]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (
+      mobileView === "thread" &&
+      window.innerWidth < 768 &&
+      !pushedThreadHistoryRef.current
+    ) {
+      window.history.pushState({ mobilePane: "thread" }, "");
+      pushedThreadHistoryRef.current = true;
+    } else if (mobileView === "list") {
+      pushedThreadHistoryRef.current = false;
+    }
+  }, [mobileView]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (
+      mobileDetailsOpen &&
+      window.innerWidth < 1024 &&
+      !pushedDetailsHistoryRef.current
+    ) {
+      window.history.pushState({ mobilePane: "details" }, "");
+      pushedDetailsHistoryRef.current = true;
+    } else if (!mobileDetailsOpen) {
+      pushedDetailsHistoryRef.current = false;
+    }
+  }, [mobileDetailsOpen]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handlePopState = () => {
+      if (mobileDetailsRef.current) {
+        pushedDetailsHistoryRef.current = false;
+        setMobileDetailsOpen(false);
+        return;
+      }
+      if (mobileViewRef.current === "thread") {
+        pushedThreadHistoryRef.current = false;
+        setMobileView("list");
+      }
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  function handleMobileBackToList() {
+    if (typeof window !== "undefined" && pushedThreadHistoryRef.current) {
+      window.history.back();
+    } else {
+      setMobileView("list");
+    }
+  }
+
+  function handleCloseMobileDetails() {
+    if (typeof window !== "undefined" && pushedDetailsHistoryRef.current) {
+      window.history.back();
+    } else {
+      setMobileDetailsOpen(false);
+    }
+  }
   const [selectedConvIds, setSelectedConvIds] = useState<string[]>([]);
   const [bulkConfirmModal, setBulkConfirmModal] = useState<{
     action: "spam" | "delete";
@@ -2616,7 +2689,7 @@ export function UnifiedInbox({
                 <div className="flex min-w-0 flex-1 items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setMobileView("list")}
+                    onClick={handleMobileBackToList}
                     title="Back to tickets"
                     aria-label="Back to tickets"
                     className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 md:hidden"
@@ -3366,7 +3439,7 @@ export function UnifiedInbox({
             />
             {mobileDetailsOpen && (
               <div
-                onClick={() => setMobileDetailsOpen(false)}
+                onClick={handleCloseMobileDetails}
                 className="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs lg:hidden"
               />
             )}
@@ -3383,7 +3456,7 @@ export function UnifiedInbox({
                 </span>
                 <button
                   type="button"
-                  onClick={() => setMobileDetailsOpen(false)}
+                  onClick={handleCloseMobileDetails}
                   className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                   aria-label="Close customer details"
                 >
