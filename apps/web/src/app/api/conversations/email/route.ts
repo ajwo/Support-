@@ -210,6 +210,7 @@ export async function POST(req: NextRequest) {
         supportEmail: website.supportEmail,
         labelName: website.labelName,
         labelColor: website.labelColor,
+        iconUrl: website.iconUrl,
       },
       contact: {
         id: contact.id,

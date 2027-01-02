@@ -177,6 +177,7 @@ export async function POST(req: NextRequest) {
           supportEmail: site.supportEmail,
           labelName: site.labelName,
           labelColor: site.labelColor,
+          iconUrl: site.iconUrl,
           orderConfig: site.orderConfig,
         },
         contact: {

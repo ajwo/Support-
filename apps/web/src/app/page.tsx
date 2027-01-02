@@ -168,6 +168,7 @@ export default async function HomePage() {
         supportEmail: s.supportEmail,
         labelName: s.labelName,
         labelColor: s.labelColor,
+        iconUrl: s.iconUrl,
         orderConfig: s.orderConfig,
       }));
 
@@ -199,6 +200,7 @@ export default async function HomePage() {
           supportEmail: c.website.supportEmail,
           labelName: c.website.labelName,
           labelColor: c.website.labelColor,
+          iconUrl: c.website.iconUrl,
           orderConfig: c.website.orderConfig,
         },
         contact: {

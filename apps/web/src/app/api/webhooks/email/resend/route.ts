@@ -320,6 +320,7 @@ export async function POST(req: NextRequest) {
             supportEmail: matchedWebsite.supportEmail,
             labelName: matchedWebsite.labelName,
             labelColor: matchedWebsite.labelColor,
+            iconUrl: matchedWebsite.iconUrl,
           },
           contact: {
             id: contact.id,

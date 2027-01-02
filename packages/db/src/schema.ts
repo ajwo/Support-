@@ -90,6 +90,7 @@ export const websites = pgTable("websites", {
   inboundEmail: text("inbound_email"),
   labelName: text("label_name"),
   labelColor: text("label_color").notNull().default("#475569"),
+  iconUrl: text("icon_url"),
   emailProviderOverride: text("email_provider_override"), // null | 'resend' | 'postmark'
   autoResponderEnabled: boolean("auto_responder_enabled").notNull().default(false),
   autoResponderMessage: text("auto_responder_message"),

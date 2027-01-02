@@ -74,6 +74,7 @@ export interface WebsiteRow {
   inboundEmail?: string | null;
   labelName: string | null;
   labelColor: string;
+  iconUrl?: string | null;
   autoResponderEnabled?: boolean;
   autoResponderMessage?: string | null;
   orderConfig?: BigQueryOrderConfig;
@@ -252,6 +253,7 @@ export function WebsitesManager({
   const [draftTheme, setDraftTheme] = useState<WidgetThemeConfig | null>(null);
   const [draftLabelName, setDraftLabelName] = useState("");
   const [draftLabelColor, setDraftLabelColor] = useState("#475569");
+  const [draftIconUrl, setDraftIconUrl] = useState("");
   const [draftInboundEmail, setDraftInboundEmail] = useState("");
   const [draftAutoResponderEnabled, setDraftAutoResponderEnabled] = useState(false);
   const [draftAutoResponderMessage, setDraftAutoResponderMessage] = useState(
@@ -681,6 +683,7 @@ export function WebsitesManager({
     });
     setDraftLabelName(site.labelName ?? "");
     setDraftLabelColor(site.labelColor || "#475569");
+    setDraftIconUrl(site.iconUrl ?? "");
     setDraftInboundEmail(site.inboundEmail ?? "");
     setDraftAutoResponderEnabled(Boolean(site.autoResponderEnabled));
     const initialAutoMsg =
@@ -697,6 +700,37 @@ export function WebsitesManager({
         autoResponderEditorRef.current.innerHTML = initialAutoMsg;
       }
     });
+  }
+
+  function handleIconFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !file.type.startsWith("image/")) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === "string" ? reader.result : "";
+      if (!dataUrl) return;
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 128;
+        const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, w, h);
+          setDraftIconUrl(canvas.toDataURL("image/png"));
+        } else {
+          setDraftIconUrl(dataUrl);
+        }
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
   }
 
   function syncAutoResponderEditor() {
@@ -752,6 +786,7 @@ export function WebsitesManager({
           inboundEmail: draftInboundEmail.trim() || null,
           labelName: draftLabelName.trim() || null,
           labelColor: draftLabelColor,
+          iconUrl: draftIconUrl.trim() || null,
           autoResponderEnabled: draftAutoResponderEnabled,
           autoResponderMessage: latestHtml.trim() || null,
           orderConfig: {
@@ -1209,12 +1244,20 @@ export function WebsitesManager({
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5">
-                          <div
-                            className="flex h-9 w-9 items-center justify-center rounded-lg text-white"
-                            style={{ backgroundColor: w.widgetTheme?.primaryColor || "#2563eb" }}
-                          >
-                            <Globe className="h-4 w-4" />
-                          </div>
+                          {w.iconUrl ? (
+                            <img
+                              src={w.iconUrl}
+                              alt={w.name}
+                              className="h-9 w-9 shrink-0 rounded-lg object-cover ring-1 ring-slate-200 dark:ring-slate-700"
+                            />
+                          ) : (
+                            <div
+                              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white"
+                              style={{ backgroundColor: w.widgetTheme?.primaryColor || "#2563eb" }}
+                            >
+                              <Globe className="h-4 w-4" />
+                            </div>
+                          )}
                           <div>
                             <div className="flex items-center gap-2">
                               <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -1324,6 +1367,50 @@ export function WebsitesManager({
                                 placeholder="support@example.com"
                                 className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                               />
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900">
+                            <div className="flex items-center gap-3">
+                              {draftIconUrl ? (
+                                <img
+                                  src={draftIconUrl}
+                                  alt={draftSiteName || w.name}
+                                  className="h-9 w-9 shrink-0 rounded-lg object-cover ring-1 ring-slate-200 dark:ring-slate-700"
+                                />
+                              ) : (
+                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 text-slate-400 dark:border-slate-700 dark:bg-slate-800">
+                                  <Globe className="h-4 w-4" />
+                                </div>
+                              )}
+                              <div>
+                                <p className="text-xs font-medium text-slate-800 dark:text-slate-200">
+                                  Website Icon
+                                </p>
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                  Shown next to the subject when viewing email tickets.
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <label className="cursor-pointer rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+                                Upload Icon
+                                <input
+                                  type="file"
+                                  accept="image/png,image/jpeg,image/webp,image/gif"
+                                  onChange={handleIconFileChange}
+                                  className="hidden"
+                                />
+                              </label>
+                              {draftIconUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() => setDraftIconUrl("")}
+                                  className="rounded-md border border-red-200 px-2 py-1.5 text-[11px] font-medium text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/40"
+                                >
+                                  Remove
+                                </button>
+                              )}
                             </div>
                           </div>
 

@@ -22,6 +22,7 @@ export async function PATCH(
       inboundEmail?: string | null;
       labelName?: string | null;
       labelColor?: string;
+      iconUrl?: string | null;
       autoResponderEnabled?: boolean;
       autoResponderMessage?: string | null;
       orderConfig?: Partial<BigQueryOrderConfig>;
@@ -75,6 +76,26 @@ export async function PATCH(
           ? sanitizeRichHtml(body.autoResponderMessage) || null
           : null;
 
+    const rawIconUrl = body.iconUrl;
+    let nextIconUrl = existing.iconUrl;
+    if (rawIconUrl !== undefined) {
+      const trimmed = rawIconUrl?.trim() || "";
+      if (!trimmed) {
+        nextIconUrl = null;
+      } else if (
+        trimmed.length <= 500_000 &&
+        (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed) ||
+          /^https?:\/\//i.test(trimmed))
+      ) {
+        nextIconUrl = trimmed;
+      } else {
+        return NextResponse.json(
+          { error: "Invalid website icon image" },
+          { status: 400 }
+        );
+      }
+    }
+
     const [updated] = await db
       .update(websites)
       .set({
@@ -84,6 +105,7 @@ export async function PATCH(
         inboundEmail: nextInboundEmail,
         labelName: nextLabelName,
         labelColor: body.labelColor?.trim() || existing.labelColor,
+        iconUrl: nextIconUrl,
         autoResponderEnabled: nextAutoResponderEnabled,
         autoResponderMessage: nextAutoResponderMessage,
         orderConfig: mergedOrderConfig,

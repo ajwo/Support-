@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS "websites" (
   "inbound_email" text,
   "label_name" text,
   "label_color" text DEFAULT '#475569' NOT NULL,
+  "icon_url" text,
   "email_provider_override" text,
   "auto_responder_enabled" boolean DEFAULT false NOT NULL,
   "auto_responder_message" text,
@@ -53,6 +54,7 @@ CREATE TABLE IF NOT EXISTS "websites" (
 ALTER TABLE "websites" ADD COLUMN IF NOT EXISTS "inbound_email" text;
 ALTER TABLE "websites" ADD COLUMN IF NOT EXISTS "label_name" text;
 ALTER TABLE "websites" ADD COLUMN IF NOT EXISTS "label_color" text DEFAULT '#475569' NOT NULL;
+ALTER TABLE "websites" ADD COLUMN IF NOT EXISTS "icon_url" text;
 ALTER TABLE "websites" ADD COLUMN IF NOT EXISTS "auto_responder_enabled" boolean DEFAULT false NOT NULL;
 ALTER TABLE "websites" ADD COLUMN IF NOT EXISTS "auto_responder_message" text;
 ALTER TABLE "websites" ADD COLUMN IF NOT EXISTS "order_config" jsonb DEFAULT '{"enabled":false}'::jsonb NOT NULL;
