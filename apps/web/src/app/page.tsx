@@ -190,6 +190,8 @@ export default async function HomePage() {
         channel: c.channel,
         status: c.status,
         priority: c.priority,
+        ragStatus:
+          (c.ragStatus as "green" | "amber" | "red" | null) ?? null,
         aiActive: c.aiActive,
         subject: c.subject,
         lastMessageAt: c.lastMessageAt.toISOString(),

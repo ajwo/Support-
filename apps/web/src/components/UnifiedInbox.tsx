@@ -140,6 +140,7 @@ export interface InboxConversation {
   channel: "web_chat" | "email";
   status: "open" | "pending" | "resolved" | "closed";
   priority: "low" | "normal" | "high" | "urgent";
+  ragStatus?: "green" | "amber" | "red" | null;
   aiActive: boolean;
   subject: string | null;
   lastMessageAt: string;
@@ -1121,6 +1122,7 @@ export function UnifiedInbox({
             const d = data as unknown as {
               conversationId: string;
               status?: InboxConversation["status"];
+              ragStatus?: "green" | "amber" | "red" | null;
               assignedAgent?: { id: string; name: string } | null;
             };
             setConversations((prev) =>
@@ -1129,6 +1131,9 @@ export function UnifiedInbox({
                   ? {
                       ...c,
                       ...(d.status ? { status: d.status } : {}),
+                      ...(d.ragStatus !== undefined
+                        ? { ragStatus: d.ragStatus }
+                        : {}),
                       ...(d.assignedAgent !== undefined
                         ? { assignedAgent: d.assignedAgent }
                         : {}),
@@ -1590,6 +1595,28 @@ export function UnifiedInbox({
         });
       } catch (err) {
         console.error("Failed to update status:", err);
+      }
+    }
+  }
+
+  async function handleRagStatusChange(
+    nextRag: "green" | "amber" | "red" | null
+  ) {
+    if (!active) return;
+    const resolved = active.ragStatus === nextRag ? null : nextRag;
+    const targetId = active.id;
+    setConversations((prev) =>
+      prev.map((c) => (c.id === targetId ? { ...c, ragStatus: resolved } : c))
+    );
+    if (!usingDemoData) {
+      try {
+        await fetch(`/api/conversations/${targetId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ragStatus: resolved }),
+        });
+      } catch (err) {
+        console.error("Failed to update RAG status:", err);
       }
     }
   }
@@ -2653,6 +2680,19 @@ export function UnifiedInbox({
                         >
                           {normalizedStatus}
                         </span>
+                        {conv.ragStatus && (
+                          <span
+                            title={`Status: ${conv.ragStatus.charAt(0).toUpperCase() + conv.ragStatus.slice(1)}`}
+                            aria-label={`Status ${conv.ragStatus}`}
+                            className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/10 dark:ring-white/15 ${
+                              conv.ragStatus === "green"
+                                ? "bg-emerald-500"
+                                : conv.ragStatus === "amber"
+                                  ? "bg-amber-400"
+                                  : "bg-red-500"
+                            }`}
+                          />
+                        )}
                         {conv.aiActive && (
                           <span className="inline-flex items-center gap-0.5 rounded bg-purple-50 px-1.5 py-0.5 text-[10px] font-medium text-purple-700 dark:bg-purple-950/60 dark:text-purple-300">
                             <Bot className="h-2.5 w-2.5" />
@@ -2743,6 +2783,40 @@ export function UnifiedInbox({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                  <div
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-800"
+                    title="Set ticket colour status (Green / Amber / Red)"
+                  >
+                    {(["green", "amber", "red"] as const).map((color) => {
+                      const isSelected = active.ragStatus === color;
+                      const dotClass =
+                        color === "green"
+                          ? "bg-emerald-500"
+                          : color === "amber"
+                            ? "bg-amber-400"
+                            : "bg-red-500";
+                      const ringClass =
+                        color === "green"
+                          ? "ring-emerald-500/40"
+                          : color === "amber"
+                            ? "ring-amber-400/50"
+                            : "ring-red-500/40";
+                      return (
+                        <button
+                          key={color}
+                          type="button"
+                          onClick={() => handleRagStatusChange(color)}
+                          title={`${color.charAt(0).toUpperCase() + color.slice(1)}${isSelected ? " (click to clear)" : ""}`}
+                          aria-label={`Set status ${color}`}
+                          className={`h-3 w-3 rounded-full transition ${dotClass} ${
+                            isSelected
+                              ? `scale-110 ring-2 ring-offset-1 ring-offset-white dark:ring-offset-slate-800 ${ringClass}`
+                              : "opacity-35 hover:opacity-80"
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
                   {active.channel === "web_chat" && (
                     <button
                       type="button"
@@ -3687,6 +3761,44 @@ export function UnifiedInbox({
                       <dt className="text-slate-500 dark:text-slate-400">Priority</dt>
                       <dd className="font-medium capitalize text-slate-800 dark:text-slate-200">
                         {active.priority}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <dt className="text-slate-500 dark:text-slate-400">Indicator</dt>
+                      <dd className="flex items-center gap-1.5">
+                        {(["green", "amber", "red"] as const).map((color) => {
+                          const isSelected = active.ragStatus === color;
+                          const dotClass =
+                            color === "green"
+                              ? "bg-emerald-500"
+                              : color === "amber"
+                                ? "bg-amber-400"
+                                : "bg-red-500";
+                          return (
+                            <button
+                              key={color}
+                              type="button"
+                              onClick={() => handleRagStatusChange(color)}
+                              title={`${color.charAt(0).toUpperCase() + color.slice(1)}${isSelected ? " (click to clear)" : ""}`}
+                              aria-label={`Set indicator ${color}`}
+                              className={`h-3.5 w-3.5 rounded-full transition ${dotClass} ${
+                                isSelected
+                                  ? "scale-110 ring-2 ring-slate-400 ring-offset-1 dark:ring-slate-300 dark:ring-offset-slate-900"
+                                  : "opacity-35 hover:opacity-85"
+                              }`}
+                            />
+                          );
+                        })}
+                        {active.ragStatus && (
+                          <button
+                            type="button"
+                            onClick={() => handleRagStatusChange(null)}
+                            title="Clear indicator"
+                            className="ml-0.5 text-[10px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                          >
+                            Clear
+                          </button>
+                        )}
                       </dd>
                     </div>
                     <div className="flex items-center justify-between gap-2">

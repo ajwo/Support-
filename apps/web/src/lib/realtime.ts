@@ -37,6 +37,7 @@ export type RealtimeEvent =
       type: "conversation:updated";
       conversationId: string;
       status?: string;
+      ragStatus?: "green" | "amber" | "red" | null;
       assignedAgent?: { id: string; name: string } | null;
       aiActive?: boolean;
     }

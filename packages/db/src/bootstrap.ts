@@ -106,6 +106,7 @@ CREATE TABLE IF NOT EXISTS "conversations" (
   "channel" "conversation_channel" NOT NULL,
   "status" "conversation_status" DEFAULT 'open' NOT NULL,
   "priority" "conversation_priority" DEFAULT 'normal' NOT NULL,
+  "rag_status" text,
   "ai_active" boolean DEFAULT false NOT NULL,
   "subject" text,
   "csat_score" integer,
@@ -117,6 +118,8 @@ CREATE TABLE IF NOT EXISTS "conversations" (
   "created_at" timestamp with time zone DEFAULT now() NOT NULL,
   "updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
+
+ALTER TABLE "conversations" ADD COLUMN IF NOT EXISTS "rag_status" text;
 
 CREATE TABLE IF NOT EXISTS "messages" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,

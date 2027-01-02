@@ -12,6 +12,7 @@ export async function PATCH(
     const body = (await req.json()) as {
       status?: "open" | "pending" | "resolved" | "closed";
       priority?: "low" | "normal" | "high" | "urgent";
+      ragStatus?: "green" | "amber" | "red" | null;
       assignedAgentId?: string | null;
       aiActive?: boolean;
     };
@@ -26,6 +27,14 @@ export async function PATCH(
     }
     if (body.priority) {
       updates.priority = body.priority;
+    }
+    if (body.ragStatus !== undefined) {
+      updates.ragStatus =
+        body.ragStatus === "green" ||
+        body.ragStatus === "amber" ||
+        body.ragStatus === "red"
+          ? body.ragStatus
+          : null;
     }
     if (body.assignedAgentId !== undefined) {
       updates.assignedAgentId = body.assignedAgentId || null;
@@ -48,11 +57,11 @@ export async function PATCH(
     if (body.assignedAgentId !== undefined) {
       if (updated.assignedAgentId) {
         const [u] = await db
-          .select({ id: users.id, name: users.name, chatName: users.chatName })
+          .select({ id: users.id, name: users.chatName, rawName: users.name })
           .from(users)
           .where(eq(users.id, updated.assignedAgentId))
           .limit(1);
-        assignedAgent = u ? { id: u.id, name: u.chatName || u.name } : null;
+        assignedAgent = u ? { id: u.id, name: u.name || u.rawName } : null;
       } else {
         assignedAgent = null;
       }
@@ -62,6 +71,12 @@ export async function PATCH(
       type: "conversation:updated",
       conversationId: id,
       status: updated.status,
+      ...(body.ragStatus !== undefined
+        ? {
+            ragStatus:
+              (updated.ragStatus as "green" | "amber" | "red" | null) ?? null,
+          }
+        : {}),
       ...(assignedAgent !== undefined ? { assignedAgent } : {}),
       ...(body.aiActive !== undefined ? { aiActive: updated.aiActive } : {}),
     });

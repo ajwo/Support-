@@ -172,6 +172,7 @@ export const conversations = pgTable(
     channel: channelEnum("channel").notNull(),
     status: conversationStatusEnum("status").notNull().default("open"),
     priority: priorityEnum("priority").notNull().default("normal"),
+    ragStatus: text("rag_status"), // null | 'green' | 'amber' | 'red'
     aiActive: boolean("ai_active").notNull().default(false),
     subject: text("subject"),
     csatScore: integer("csat_score"),
