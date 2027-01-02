@@ -118,12 +118,24 @@ export async function fetchCustomerOrderSummary(
         eligible_for_loyalty_bonus
       FROM \`${safeProject}.${safeDataset}.users\`
       WHERE LOWER(TRIM(email_address)) = @email
+    ),
+    primary_user AS (
+      SELECT
+        id AS bq_user_id,
+        TRIM(CONCAT(COALESCE(first, ''), ' ', COALESCE(last, ''))) AS full_name,
+        company,
+        country
+      FROM matched_users
       ORDER BY id DESC
       LIMIT 1
     ),
+    loyalty_agg AS (
+      SELECT
+        LOGICAL_OR(COALESCE(eligible_for_loyalty_bonus, 0) = 1) AS eligible_for_loyalty_bonus
+      FROM matched_users
+    ),
     invoice_agg AS (
       SELECT
-        i.user_id,
         COUNT(*) AS order_count,
         ROUND(SUM(
           COALESCE(i.cardcost, 0)
@@ -141,13 +153,13 @@ export async function fetchCustomerOrderSummary(
       WHERE i.deleted_at IS NULL
         AND (
           i.paid_at IS NOT NULL
-          OR LOWER(COALESCE(i.payment_status, '')) IN ('paid', 'ok', 'complete', 'completed')
+          OR LOWER(COALESCE(i.payment_status, '')) IN ('paid', 'ok', 'complete', 'completed', 'succeeded')
+          OR LOWER(COALESCE(i.payment_state, '')) IN ('paid', 'ok', 'complete', 'completed', 'succeeded')
+          OR LOWER(COALESCE(i.sagepay_status, '')) IN ('ok', 'authenticated', 'registered')
         )
-      GROUP BY i.user_id
     ),
     ecard_agg AS (
       SELECT
-        e.user_id,
         ARRAY_AGG(
           STRUCT(
             e.id AS ecard_id,
@@ -163,22 +175,22 @@ export async function fetchCustomerOrderSummary(
       FROM \`${safeProject}.${safeDataset}.eco_user_ecards\` e
       INNER JOIN matched_users u ON u.id = e.user_id
       WHERE e.deleted_at IS NULL
-      GROUP BY e.user_id
     )
     SELECT
-      u.id AS bq_user_id,
-      TRIM(CONCAT(COALESCE(u.first, ''), ' ', COALESCE(u.last, ''))) AS full_name,
-      u.company,
-      u.country,
-      u.eligible_for_loyalty_bonus,
+      pu.bq_user_id,
+      pu.full_name,
+      pu.company,
+      pu.country,
+      COALESCE(la.eligible_for_loyalty_bonus, FALSE) AS eligible_for_loyalty_bonus,
       COALESCE(inv.order_count, 0) AS order_count,
       COALESCE(inv.total_spend, 0) AS total_spend,
       inv.first_order_year,
       inv.last_order_at,
       ec.recent_ecards
-    FROM matched_users u
-    LEFT JOIN invoice_agg inv ON inv.user_id = u.id
-    LEFT JOIN ecard_agg ec ON ec.user_id = u.id
+    FROM primary_user pu
+    CROSS JOIN loyalty_agg la
+    CROSS JOIN invoice_agg inv
+    CROSS JOIN ecard_agg ec
     LIMIT 1
   `;
 
